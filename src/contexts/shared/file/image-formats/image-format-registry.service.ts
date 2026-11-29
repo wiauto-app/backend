@@ -21,7 +21,12 @@ export class ImageFormatRegistry {
   }
 
   resolve(input: ImageDecodeInput): ImageFormatAdapter {
-    const adapter = this.adapters.find((candidate) => candidate.matches(input));
+    // 1) Contenido real (magic bytes). El MIME/extensión lo declara el cliente y
+    //    puede mentir: p. ej. iOS exporta JPEG manteniendo `image/heic`.
+    // 2) Fallback a MIME/extensión solo si ningún adapter reconoce los bytes.
+    const adapter =
+      this.adapters.find((candidate) => candidate.matchesContent(input)) ??
+      this.adapters.find((candidate) => candidate.matchesDeclaredType(input));
     if (!adapter) {
       throw new Error(
         "Formato de imagen no reconocido. Usa JPEG, PNG, WebP, AVIF, HEIC/HEIF, GIF, BMP o TIFF.",
@@ -30,7 +35,7 @@ export class ImageFormatRegistry {
     return adapter;
   }
 
-  /** Expuesto para tests (orden de precedencia AVIF → HEIC → …). */
+  /** Expuesto para tests (orden de precedencia AVIF → HEIC → …, en cada pasada). */
   listAdapters(): readonly ImageFormatAdapter[] {
     return this.adapters;
   }

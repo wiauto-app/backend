@@ -39,10 +39,11 @@ export class GifBmpTiffAdapter implements ImageFormatAdapter {
 
   readonly extensions = EXTENSIONS;
 
-  matches(input: ImageDecodeInput): boolean {
-    if (matchesMimeOrExtension(input, this.mimeTypes, this.extensions)) {
-      return true;
-    }
+  matchesDeclaredType(input: ImageDecodeInput): boolean {
+    return matchesMimeOrExtension(input, this.mimeTypes, this.extensions);
+  }
+
+  matchesContent(input: ImageDecodeInput): boolean {
     return (
       isGifBuffer(input.buffer) ||
       isBmpBuffer(input.buffer) ||

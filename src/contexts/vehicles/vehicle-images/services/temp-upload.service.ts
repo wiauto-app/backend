@@ -3,7 +3,9 @@ import {
   BadRequestException,
   HttpException,
   HttpStatus,
+  Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, In, IsNull, MoreThan, Repository } from "typeorm";
@@ -36,6 +38,8 @@ const MAX_ACTIVE_GUEST_UPLOADS = 30;
 
 @Injectable()
 export class TempUploadService {
+  private readonly logger = new Logger(TempUploadService.name);
+
   constructor(
     @InjectRepository(TemporaryUploadEntity)
     private readonly tempUploadRepo: Repository<TemporaryUploadEntity>,
@@ -144,6 +148,31 @@ export class TempUploadService {
       );
     }
 
+    // La vista previa se genera ANTES de marcar como uploaded: si falla, el
+    // upload sigue en pending_upload y el cliente puede reintentar.
+    let previewReadKey = this.toRelativeFileKey(tempUpload.storage_path);
+
+    if (
+      this.tempUploadPreviewService.mimeNeedsWebPreview(tempUpload.mime_type)
+    ) {
+      try {
+        previewReadKey =
+          await this.tempUploadPreviewService.ensureWebPreviewForTempUpload({
+            storagePath: tempUpload.storage_path,
+            mimeType: tempUpload.mime_type,
+          });
+      } catch (error) {
+        this.logger.warn(
+          `No se pudo procesar la imagen temporal ${uploadId} (${tempUpload.mime_type}): ${
+            error instanceof Error ? error.message : "Error desconocido"
+          }`,
+        );
+        throw new UnprocessableEntityException(
+          "No pudimos procesar esta imagen. Prueba con otra foto o en formato JPEG/PNG.",
+        );
+      }
+    }
+
     // Actualizar estado a uploaded y extender la vida útil a 24h
     // para que el borrador sobreviva a recargas y al login
     const expiresAt = new Date(Date.now() + CONFIRMED_UPLOAD_TTL_SEC * 1000);
@@ -151,18 +180,6 @@ export class TempUploadService {
       status: "uploaded",
       expires_at: expiresAt,
     });
-
-    let previewReadKey = this.toRelativeFileKey(tempUpload.storage_path);
-
-    if (
-      this.tempUploadPreviewService.mimeNeedsWebPreview(tempUpload.mime_type)
-    ) {
-      previewReadKey =
-        await this.tempUploadPreviewService.ensureWebPreviewForTempUpload({
-          storagePath: tempUpload.storage_path,
-          mimeType: tempUpload.mime_type,
-        });
-    }
 
     const previewUrl = await this.objectStorageService.generateReadUrl(
       STORAGE_DIRECTORIES.VEHICLES_IMAGES,

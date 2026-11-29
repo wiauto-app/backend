@@ -1,9 +1,6 @@
 import type { ImageFormatAdapter } from "../image-format-adapter.interface";
 import type { ImageDecodeInput } from "../image-decode-input.interface";
-import {
-  matchesMimeOrExtension,
-  normalizeMime,
-} from "../image-format-matching.util";
+import { matchesMimeOrExtension } from "../image-format-matching.util";
 
 const MIME_TYPES = [
   "image/jpeg",
@@ -39,25 +36,16 @@ export class JpegPngWebpAdapter implements ImageFormatAdapter {
 
   readonly extensions = EXTENSIONS;
 
-  matches(input: ImageDecodeInput): boolean {
-    if (matchesMimeOrExtension(input, this.mimeTypes, this.extensions)) {
-      return true;
-    }
-    const mime = normalizeMime(input.mimeType);
-    if (mime === "image/jpeg" || isJpegBuffer(input.buffer)) {
-      return isJpegBuffer(input.buffer);
-    }
-    if (mime === "image/png" || isPngBuffer(input.buffer)) {
-      return isPngBuffer(input.buffer);
-    }
-    if (mime === "image/webp" || isWebpBuffer(input.buffer)) {
-      return isWebpBuffer(input.buffer);
-    }
+  matchesContent(input: ImageDecodeInput): boolean {
     return (
       isJpegBuffer(input.buffer) ||
       isPngBuffer(input.buffer) ||
       isWebpBuffer(input.buffer)
     );
+  }
+
+  matchesDeclaredType(input: ImageDecodeInput): boolean {
+    return matchesMimeOrExtension(input, this.mimeTypes, this.extensions);
   }
 
   async toSharpInput(input: ImageDecodeInput): Promise<Buffer> {

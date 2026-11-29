@@ -23,13 +23,11 @@ export class HeicHeifAdapter implements ImageFormatAdapter {
 
   readonly extensions = EXTENSIONS;
 
-  matches(input: ImageDecodeInput): boolean {
-    if (isAvifBuffer(input.buffer)) {
-      return false;
-    }
-    if (isHeicOrHeifBuffer(input.buffer)) {
-      return true;
-    }
+  matchesContent(input: ImageDecodeInput): boolean {
+    return !isAvifBuffer(input.buffer) && isHeicOrHeifBuffer(input.buffer);
+  }
+
+  matchesDeclaredType(input: ImageDecodeInput): boolean {
     return matchesMimeOrExtension(input, this.mimeTypes, this.extensions);
   }
 
