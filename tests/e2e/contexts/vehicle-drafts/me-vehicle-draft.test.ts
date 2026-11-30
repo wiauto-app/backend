@@ -51,8 +51,10 @@ import {
 import { VehicleDraftEntity } from "@/src/contexts/vehicle-drafts/entities/vehicle-draft.entity";
 import { VehicleDraftsModule } from "@/src/contexts/vehicle-drafts/vehicle-drafts.module";
 
-/** Requiere una BD con las migraciones aplicadas, p. ej. la de docker-compose. */
-const e2eDatabaseUrl = process.env.E2E_DATABASE_URL;
+import { resolveDevDatabaseUrl } from "@/tests/utils/dev-database-url";
+
+/** Usa la misma BD de desarrollo que la app (`DATABASE_URL` de `.env`). Override: `E2E_DATABASE_URL`. */
+const e2eDatabaseUrl = resolveDevDatabaseUrl();
 
 const ROUTE = `/${V1_VEHICLE_DRAFTS}/me`;
 
@@ -136,7 +138,7 @@ describe.runIf(Boolean(e2eDatabaseUrl))("v1/vehicle-drafts/me", () => {
   }, 60_000);
 
   afterAll(async () => {
-    if (dataSource.isInitialized) {
+    if (dataSource?.isInitialized) {
       await dataSource.query(`DELETE FROM "profile" WHERE "id" = $1`, [profileId]);
       await dataSource.query(`DELETE FROM "users" WHERE "id" = $1`, [profileId]);
     }

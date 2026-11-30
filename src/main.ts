@@ -13,7 +13,7 @@ import { AppModule } from "@/app/app.module";
 import { ResponseInterceptor } from "./contexts/shared/interceptors/response.interceptor";
 import { HttpErrorFilter } from "./contexts/shared/exceptions/HttpErrorFilter";
 import { envs } from "./common/envs";
-import { writeFatalLog } from "./common/fatal-log/fatal-log";
+import { reportFatal } from "./common/fatal-log/fatal-log";
 
 const FRONTEND_ORIGINS = new Set((
   process.env.FRONTEND_ORIGINS ??
@@ -87,8 +87,8 @@ async function bootstrap() {
   logger.log(`App is ready and listening on port ${port} 🚀`);
 }
 
-bootstrap().catch((error: unknown) => {
-  writeFatalLog("bootstrapFailure", error);
+bootstrap().catch(async (error: unknown) => {
+  await reportFatal("bootstrapFailure", error);
   // Salida explícita: conexiones a medio abrir (DB/Redis) mantendrían vivo el
   // proceso y Docker nunca lo reiniciaría.
   // eslint-disable-next-line unicorn/no-process-exit

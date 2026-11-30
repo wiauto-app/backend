@@ -149,6 +149,9 @@ importers:
       jwks-rsa:
         specifier: ^4.0.1
         version: 4.0.1
+      nodemailer:
+        specifier: ^8.0.5
+        version: 8.0.5
       nunjucks:
         specifier: ^3.2.4
         version: 3.2.4(chokidar@5.0.0)
@@ -265,6 +268,9 @@ importers:
       '@types/node':
         specifier: ^22.9.3
         version: 22.9.3
+      '@types/nodemailer':
+        specifier: ^7.0.11
+        version: 7.0.12
       '@types/passport':
         specifier: ^1.0.17
         version: 1.0.17
@@ -2695,6 +2701,9 @@ packages:
 
   '@types/node@22.9.3':
     resolution: {integrity: sha512-F3u1fs/fce3FFk+DAxbxc78DF8x0cY09RRL8GnXLmkJ1jvx3TtPdWoTT5/NiYfI5ASqXBmfqJi9dZ3gxMx4lzw==}
+
+  '@types/nodemailer@7.0.12':
+    resolution: {integrity: sha512-80vKwiIsVSyFA1rRovH59jNPLBOuc6dRZIHEu40gXTkBkZnQv8vog1xSGEb9j5q/tdMAs5ivvDR2pLTU0hGHXA==}
 
   '@types/normalize-package-data@2.4.4':
     resolution: {integrity: sha512-37i+OaWTh9qeK4LSHPsyRC7NahnGotNuZvjLSgcPzblpHB3rrCJxAOgI5gCdKm7coonsaX1Of0ILiTcnZjbfxA==}
@@ -10331,6 +10340,10 @@ snapshots:
   '@types/node@22.9.3':
     dependencies:
       undici-types: 6.19.8
+
+  '@types/nodemailer@7.0.12':
+    dependencies:
+      '@types/node': 22.9.3
 
   '@types/normalize-package-data@2.4.4': {}
 

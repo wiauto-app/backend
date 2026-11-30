@@ -1,6 +1,8 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from "fs";
 import path from "path";
 
+import { sendFatalMail, type FatalMailEntry } from "./fatal-mail";
+
 /**
  * Registro de errores fatales (los que tumban el proceso) en un archivo JSONL.
  *
@@ -77,8 +79,9 @@ export function writeFatalLog(
   kind: FatalKind,
   error: unknown,
   role = process.env.APP_ROLE ?? "api",
-): void {
-  const entry = {
+): { entry: FatalMailEntry; file: string } {
+  const file = resolveLogFile(role);
+  const entry: FatalMailEntry = {
     timestamp: new Date().toISOString(),
     kind,
     role,
@@ -95,7 +98,6 @@ export function writeFatalLog(
   console.error(`[FATAL] ${kind}`, error);
 
   try {
-    const file = resolveLogFile(role);
     mkdirSync(path.dirname(file), { recursive: true });
     rotateIfNeeded(file);
     appendFileSync(file, `${JSON.stringify(entry)}\n`, "utf8");
@@ -103,6 +105,26 @@ export function writeFatalLog(
     // eslint-disable-next-line no-console
     console.error("[FATAL] No se pudo escribir el log de errores fatales", writeError);
   }
+
+  return { entry, file };
+}
+
+let reporting = false;
+
+/**
+ * Escribe el log (síncrono) y además avisa por correo (asíncrono, con tope de
+ * tiempo). Si llega otro error fatal mientras se envía el correo, solo se
+ * escribe en el log para no encadenar envíos.
+ */
+export async function reportFatal(
+  kind: FatalKind,
+  error: unknown,
+  role?: string,
+): Promise<void> {
+  const { entry, file } = writeFatalLog(kind, error, role);
+  if (reporting) return;
+  reporting = true;
+  await sendFatalMail(entry, file);
 }
 
 let installed = false;
@@ -116,15 +138,15 @@ export function installFatalErrorHandlers(role?: string): void {
   if (installed) return;
   installed = true;
 
+  // El log en disco se escribe síncrono antes de esperar el correo: si el envío
+  // se cuelga o el proceso muere igual, el registro ya quedó.
   process.on("uncaughtException", (error) => {
-    writeFatalLog("uncaughtException", error, role);
-    process.exit(1);
+    void reportFatal("uncaughtException", error, role).finally(() => process.exit(1));
   });
 
   // Con un listener propio Node ya no tumba el proceso por defecto:
   // replicamos ese comportamiento tras dejar constancia.
   process.on("unhandledRejection", (reason) => {
-    writeFatalLog("unhandledRejection", reason, role);
-    process.exit(1);
+    void reportFatal("unhandledRejection", reason, role).finally(() => process.exit(1));
   });
 }
