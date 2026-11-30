@@ -13,8 +13,7 @@ vi.mock("nodemailer", () => ({
 import { sendFatalMail, type FatalMailEntry } from "@/src/common/fatal-log/fatal-mail";
 
 const ENV_KEYS = [
-  "FATAL_ALERT_EMAILS",
-  "ADMIN_ALERTS_EMAILS",
+  "ERROR_ALERTS_EMAILS",
   "MAIL_HOST",
   "MAIL_USER",
   "MAIL_PASSWORD",
@@ -44,8 +43,7 @@ describe("sendFatalMail", () => {
     dir = mkdtempSync(path.join(tmpdir(), "fatal-mail-"));
     logFile = path.join(dir, "fatal-api.log");
     for (const key of ENV_KEYS) saved[key] = process.env[key];
-    process.env.ADMIN_ALERTS_EMAILS = "a@example.com, b@example.com";
-    delete process.env.FATAL_ALERT_EMAILS;
+    process.env.ERROR_ALERTS_EMAILS = "a@example.com, b@example.com";
     delete process.env.FATAL_MAIL_COOLDOWN_MINUTES;
     process.env.MAIL_HOST = "smtp.example.com";
     process.env.MAIL_USER = "user";
@@ -62,7 +60,7 @@ describe("sendFatalMail", () => {
     }
   });
 
-  it("envía el error a los destinatarios de ADMIN_ALERTS_EMAILS", async () => {
+  it("envía el error a los destinatarios de ERROR_ALERTS_EMAILS", async () => {
     await sendFatalMail(buildEntry(), logFile);
 
     expect(sendMail).toHaveBeenCalledTimes(1);
@@ -73,20 +71,12 @@ describe("sendFatalMail", () => {
     expect(close).toHaveBeenCalled();
   });
 
-  it("prioriza FATAL_ALERT_EMAILS", async () => {
-    process.env.FATAL_ALERT_EMAILS = "ops@example.com";
-
-    await sendFatalMail(buildEntry(), logFile);
-
-    expect(sendMail.mock.calls[0][0].to).toEqual(["ops@example.com"]);
-  });
-
   it("no envía sin configuración SMTP o sin destinatarios", async () => {
     delete process.env.MAIL_HOST;
     await sendFatalMail(buildEntry(), logFile);
 
     process.env.MAIL_HOST = "smtp.example.com";
-    process.env.ADMIN_ALERTS_EMAILS = "";
+    process.env.ERROR_ALERTS_EMAILS = "";
     await sendFatalMail(buildEntry(), logFile);
 
     expect(sendMail).not.toHaveBeenCalled();

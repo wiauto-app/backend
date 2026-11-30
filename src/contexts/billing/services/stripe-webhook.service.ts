@@ -39,6 +39,7 @@ import { AssistantCreditPackEntity } from "../entities/assistant-credit-pack.ent
 import { FeaturedListingOfferEntity } from "../entities/featured-listing-offer.entity";
 import { FeaturedListingCreditsService } from "./featured-listing-credits.service";
 import { VehiclePublisherSyncService } from "@/src/contexts/vehicles/services/vehicle-publisher-sync.service";
+import { OpsAlertService } from "@/src/contexts/shared/ops-alerts/ops-alert.service";
 
 /**
  * A `processing` claim older than this is considered abandoned (process crash
@@ -79,6 +80,7 @@ export class StripeWebhookService {
     private readonly featured_listing_credits_service: FeaturedListingCreditsService,
     private readonly me_session_cache_service: MeSessionCacheService,
     private readonly vehicle_publisher_sync_service: VehiclePublisherSyncService,
+    private readonly ops_alert_service: OpsAlertService,
   ) {}
 
   /**
@@ -120,6 +122,19 @@ export class StripeWebhookService {
         `Fallo procesando evento Stripe ${event.id} (${event.type}), intento ${claim.attempts}: ${message}`,
         error instanceof Error ? error.stack : undefined,
       );
+      // Stripe reintenta hasta ~3 días; mientras tanto el usuario puede haber
+      // pagado sin recibir lo comprado. Agrupado por tipo + mensaje.
+      this.ops_alert_service.notify({
+        key: `stripe-webhook:${event.type}:${message}`,
+        subject: `Webhook de Stripe fallido: ${event.type}`,
+        details: {
+          event_id: event.id,
+          event_type: event.type,
+          attempt: claim.attempts,
+          livemode: event.livemode,
+        },
+        error,
+      });
       try {
         await this.webhook_event_repository.markFailed(event.id, message);
       } catch (mark_error) {

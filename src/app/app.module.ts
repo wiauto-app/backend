@@ -19,6 +19,7 @@ import { ImpressionsModule } from "../contexts/vehicles/modules/impressions.modu
 import { VehicleListsModule } from "../contexts/vehicles/modules/vehicle-lists.module";
 import { VehicleEngagementModule } from "../contexts/vehicles/vehicle-engagement/vehicle-engagement.module";
 import { MailModule } from "../contexts/shared/mail/mail.module";
+import { OpsAlertsModule } from "../contexts/shared/ops-alerts/ops-alerts.module";
 import { PdfExportModule } from "../contexts/shared/pdf-export/pdf-export.module";
 import { TwoFactorAuthModule } from "../contexts/2fa/2fa.module";
 import { BullModule } from "@nestjs/bullmq";
@@ -75,6 +76,7 @@ import { CatalogReadCacheModule } from "../contexts/shared/cache/catalog-read-ca
     VehicleListsModule,
     VehicleEngagementModule,
     MailModule,
+    OpsAlertsModule,
     PdfExportModule,
     TwoFactorAuthModule,
     FileModule,

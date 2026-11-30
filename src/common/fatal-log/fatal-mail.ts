@@ -27,7 +27,7 @@ const SEND_TIMEOUT_MS = 8000;
 const DEFAULT_COOLDOWN_MINUTES = 15;
 
 function parseRecipients(): string[] {
-  const raw = process.env.FATAL_ALERT_EMAILS ?? process.env.ADMIN_ALERTS_EMAILS ?? "";
+  const raw = process.env.ERROR_ALERTS_EMAILS ?? "";
   return raw
     .split(",")
     .map((email) => email.trim())

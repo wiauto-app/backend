@@ -59,6 +59,7 @@ describe("StripeWebhookService one-time claim", () => {
       credits_service as never,
       me_session_cache_service as never,
       vehicle_publisher_sync_service as never,
+      { notify: vi.fn() } as never, // ops_alert_service
     );
 
   const dispatchPaymentIntent = (metadata: Record<string, string>) => {

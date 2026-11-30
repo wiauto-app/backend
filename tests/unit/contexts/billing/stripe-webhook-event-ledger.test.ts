@@ -41,6 +41,7 @@ describe("StripeWebhookService event ledger", () => {
   };
   const me_session_cache_service = { invalidateByProfileId: vi.fn() };
   const vehicle_publisher_sync_service = { syncForProfile: vi.fn() };
+  const ops_alert_service = { notify: vi.fn() };
 
   const createService = () =>
     new StripeWebhookService(
@@ -61,6 +62,7 @@ describe("StripeWebhookService event ledger", () => {
       {} as never, // featured_listing_credits_service
       me_session_cache_service as never,
       vehicle_publisher_sync_service as never,
+      ops_alert_service as never,
     );
 
   const subscriptionEvent = (type = "customer.subscription.updated") => ({
@@ -112,6 +114,7 @@ describe("StripeWebhookService event ledger", () => {
     expect(provisioning_service.syncSubscriptionRecord).toHaveBeenCalledTimes(1);
     expect(webhook_event_repository.markProcessed).toHaveBeenCalledWith(event_id);
     expect(webhook_event_repository.markFailed).not.toHaveBeenCalled();
+    expect(ops_alert_service.notify).not.toHaveBeenCalled();
   });
 
   it("evento ya procesado se omite con 2xx sin volver a ejecutar efectos", async () => {
@@ -136,6 +139,12 @@ describe("StripeWebhookService event ledger", () => {
       "db down",
     );
     expect(webhook_event_repository.markProcessed).not.toHaveBeenCalled();
+    expect(ops_alert_service.notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "stripe-webhook:customer.subscription.updated:db down",
+        details: expect.objectContaining({ event_id, attempt: 1 }),
+      }),
+    );
   });
 
   it("si markFailed también falla se propaga el error original del handler", async () => {

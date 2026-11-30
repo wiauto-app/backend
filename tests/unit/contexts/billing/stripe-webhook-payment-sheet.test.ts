@@ -72,6 +72,7 @@ describe("StripeWebhookService PaymentSheet", () => {
       {} as never, // featured_listing_credits_service
       me_session_cache_service as never,
       vehicle_publisher_sync_service as never,
+      { notify: vi.fn() } as never, // ops_alert_service
     );
 
   const dispatch = (type: string, object: unknown) => {

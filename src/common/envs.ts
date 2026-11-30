@@ -193,6 +193,14 @@ const envsSchema = z.object({
   ADMIN_PASSWORD: z.string(),
 
   /**
+   * Destinatarios (separados por comas) de las alertas de errores: fatales,
+   * webhooks de Stripe fallidos y jobs de BullMQ agotados.
+   */
+  ERROR_ALERTS_EMAILS: z
+    .string()
+    .transform((val) => val.split(",").map((s) => s.trim()).filter(Boolean)),
+
+  /**
    * Token para endpoints de operación (p. ej. GET /v1/admin/system/fatal-logs),
    * enviado en la cabecera `X-Ops-Token`. Vacío = endpoints desactivados (404).
    * Generar con: openssl rand -hex 32
