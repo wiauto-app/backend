@@ -112,17 +112,17 @@ export class ContactClicksService {
       return { phone_code, phone };
     }
 
+    // Marca + modelo (sin versión) para un mensaje corto y natural.
     const vehicle_title = formatVehicleDisplayName({
       make_name: vehicle.version.make.name,
       model_name: vehicle.version.model.name,
-      version_name: vehicle.version.name,
     });
 
     return {
       whatsapp_url: buildWhatsAppUrl(
         phone_code,
         phone,
-        `Hola, me interesa tu anuncio: ${vehicle_title}`,
+        `Hola! He visto tu anuncio en WiAuto del ${vehicle_title} ¿Sigue disponible?`,
       ),
     };
   }
