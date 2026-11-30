@@ -22,13 +22,15 @@ export class CreateDealershipHttpDto {
   @IsNotEmpty()
   name: string;
 
+  @IsOptional()
+  @Transform(emptyStringToUndefined)
   @IsString()
-  @IsNotEmpty()
-  avatar_url: string;
+  avatar_url?: string;
 
+  @IsOptional()
+  @Transform(emptyStringToUndefined)
   @IsString()
-  @IsNotEmpty()
-  banner_url: string;
+  banner_url?: string;
 
   @IsOptional()
   @Transform(emptyStringToUndefined)
