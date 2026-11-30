@@ -8,6 +8,7 @@ import { FileModule } from "@/src/contexts/shared/file/file.module";
 import { TicketEntity } from "@/src/contexts/support/entities/ticket.entity";
 import { User } from "@/src/contexts/users/entities/user.entity";
 import { VehiclesModule } from "@/src/contexts/vehicles/vehicles.module";
+import { VehicleEntity } from "@/src/contexts/vehicles/entities/vehicle.entity";
 
 import { TypeOrmChatRepository } from "@/src/contexts/chat/repositories/typeorm.chat-repository";
 import { TypeOrmChatMessageRepository } from "@/src/contexts/chat/repositories/typeorm.chat-message-repository";
@@ -67,6 +68,7 @@ import { LeadAssistantModule } from "@/src/contexts/lead-assistant/lead-assistan
       ChatParticipantStateEntity,
       TicketEntity,
       User,
+      VehicleEntity,
     ]),
   ],
   providers: [

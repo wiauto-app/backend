@@ -21,6 +21,7 @@ export class ChatListItemMapper {
       id: chat.id,
       chat_type: chat.chat_type,
       vehicle_id: chat.vehicle_id,
+      vehicle: null,
       ticket_id: chat.ticket_id,
       ticket: null,
       created_at: chat.created_at,
