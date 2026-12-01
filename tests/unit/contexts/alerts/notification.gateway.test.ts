@@ -34,6 +34,7 @@ const buildGateway = () => new NotificationGateway({} as WsJwtGuard);
 describe("NotificationGateway.emitNew", () => {
   beforeAll(async () => {
     vi.resetModules();
+    // eslint-disable-next-line node/no-unsupported-features/es-syntax -- Node 22 soporta import() dinámico
     ({ NotificationGateway } = await import(
       "@/src/contexts/alerts/gateways/notification.gateway"
     ));

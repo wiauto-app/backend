@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { send_each_mock } = vi.hoisted(() => ({ send_each_mock: vi.fn() }));
 
@@ -7,7 +7,7 @@ vi.mock("firebase-admin/messaging", () => ({
 }));
 
 import {
-  FcmPushClient,
+  type FcmPushClient as FcmPushClientClass,
   is_invalid_fcm_token_error,
   is_transient_fcm_error,
   to_fcm_message,
@@ -103,6 +103,10 @@ describe("clasificación de errores FCM", () => {
   });
 });
 
+// La suite corre con `isolate: false`: otro archivo puede haber cargado ya el
+// cliente con firebase-admin real. Se recarga tras registrar el mock.
+let FcmPushClient: typeof FcmPushClientClass;
+
 const buildClient = () => {
   const client = new FcmPushClient();
   client.retry_delays_ms = [0, 0];
@@ -110,6 +114,14 @@ const buildClient = () => {
 };
 
 describe("FcmPushClient.send_each", () => {
+  beforeAll(async () => {
+    vi.resetModules();
+    // eslint-disable-next-line node/no-unsupported-features/es-syntax -- Node 22 soporta import() dinámico
+    ({ FcmPushClient } = await import(
+      "@/src/contexts/alerts/clients/fcm-push.client"
+    ));
+  });
+
   beforeEach(() => {
     send_each_mock.mockReset();
   });
