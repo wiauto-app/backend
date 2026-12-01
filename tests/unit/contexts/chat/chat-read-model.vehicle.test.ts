@@ -62,6 +62,10 @@ describe("ChatReadModelService vehicle enrichment", () => {
         version_name: "1.5 TSI FR",
         image_url: "https://media.example/veh-1.webp",
         price: "18990",
+        dealership_id: "dlr-1",
+        dealership_slug: "autos-pardo",
+        dealership_name: "Autos Pardo",
+        dealership_avatar_url: null,
       },
     ]);
 
@@ -95,6 +99,12 @@ describe("ChatReadModelService vehicle enrichment", () => {
       mileage: 45_000,
       status: "active",
       is_deleted: false,
+      dealership: {
+        id: "dlr-1",
+        slug: "autos-pardo",
+        name: "Autos Pardo",
+        avatar_url: null,
+      },
     });
     expect(second.vehicle?.id).toBe("veh-1");
     expect(without_vehicle.vehicle).toBeNull();
@@ -141,6 +151,7 @@ describe("ChatReadModelService vehicle enrichment", () => {
       mileage: null,
       status: "sold",
       is_deleted: true,
+      dealership: null,
     });
   });
 });

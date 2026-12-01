@@ -12,6 +12,7 @@ import { AppModule } from "@/app/app.module";
 // import { envs } from "@/src/common/envs";
 import { ResponseInterceptor } from "./contexts/shared/interceptors/response.interceptor";
 import { HttpErrorFilter } from "./contexts/shared/exceptions/HttpErrorFilter";
+import { RedisIoAdapter } from "./contexts/shared/websocket/redis-io.adapter";
 import { envs } from "./common/envs";
 import { reportFatal } from "./common/fatal-log/fatal-log";
 
@@ -73,6 +74,12 @@ async function bootstrap() {
   app.use(compression());
 
   app.use(passport.initialize());
+
+  // Socket.IO sobre Redis: el worker emite notificaciones en tiempo real
+  // (redis-emitter) y llegan a los clientes conectados a esta API.
+  const redis_io_adapter = new RedisIoAdapter(app, envs.REDIS_URL);
+  await redis_io_adapter.connectToRedis();
+  app.useWebSocketAdapter(redis_io_adapter);
 
   // SIGTERM (docker stop / redeploy): cierra el servidor HTTP y conexiones
   // DB/Redis de forma ordenada en vez de cortar peticiones en vuelo.

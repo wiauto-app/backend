@@ -191,6 +191,7 @@ export class ChatReadModelService {
       .leftJoin("version", "ver", "ver.id = vehicle.version_id")
       .leftJoin("make", "mk", "mk.id = ver.make_id")
       .leftJoin("model", "md", "md.id = ver.model_id")
+      .leftJoin("dealerships", "dlr", "dlr.id = vehicle.dealership_id")
       .select("vehicle.id", "id")
       .addSelect("vehicle.status", "status")
       .addSelect("vehicle.mileage", "mileage")
@@ -198,6 +199,10 @@ export class ChatReadModelService {
       .addSelect("mk.name", "make_name")
       .addSelect("md.name", "model_name")
       .addSelect("ver.name", "version_name")
+      .addSelect("dlr.id", "dealership_id")
+      .addSelect("dlr.slug", "dealership_slug")
+      .addSelect("dlr.name", "dealership_name")
+      .addSelect("dlr.avatar_url", "dealership_avatar_url")
       .addSelect(
         `(SELECT vi.url FROM vehicle_images vi
           WHERE vi.vehicle_id = vehicle.id
@@ -237,6 +242,15 @@ export class ChatReadModelService {
       mileage: toNullableNumber(row.mileage),
       status: row.status,
       is_deleted: row.deleted_at !== null,
+      dealership:
+        row.dealership_id && row.dealership_slug
+          ? {
+              id: row.dealership_id,
+              slug: row.dealership_slug,
+              name: row.dealership_name ?? "",
+              avatar_url: row.dealership_avatar_url ?? null,
+            }
+          : null,
     };
   }
 
@@ -256,6 +270,10 @@ interface ChatVehicleRow {
   status: StatusVehicle;
   mileage: number | string | null;
   deleted_at: Date | null;
+  dealership_id: string | null;
+  dealership_slug: string | null;
+  dealership_name: string | null;
+  dealership_avatar_url: string | null;
   make_name: string | null;
   model_name: string | null;
   version_name: string | null;

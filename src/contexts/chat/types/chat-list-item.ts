@@ -11,6 +11,14 @@ export interface ChatTicketSummary {
   status: TicketStatus;
 }
 
+/** Concesionario que publica el anuncio del chat. */
+export interface ChatVehicleDealershipSummary {
+  id: string;
+  slug: string;
+  name: string;
+  avatar_url: string | null;
+}
+
 /** Resumen ligero del anuncio sobre el que trata el chat. */
 export interface ChatVehicleSummary {
   id: string;
@@ -21,6 +29,8 @@ export interface ChatVehicleSummary {
   status: StatusVehicle;
   /** true si el anuncio fue eliminado (soft delete). */
   is_deleted: boolean;
+  /** `null` si lo publica un particular. */
+  dealership: ChatVehicleDealershipSummary | null;
 }
 
 export interface ChatListItem {
