@@ -18,6 +18,8 @@ export const PUSH_TYPE = {
   SELLER_INSIGHT: "seller_insight",
   /** Tasaciones: oportunidades para concesionarios y ofertas para el vendedor. */
   APPRAISAL: "appraisal",
+  /** Aviso de vencimiento próximo de un plan asignado manualmente. */
+  PLAN_EXPIRING: "plan_expiring",
 } as const;
 
 export type PushType = (typeof PUSH_TYPE)[keyof typeof PUSH_TYPE];

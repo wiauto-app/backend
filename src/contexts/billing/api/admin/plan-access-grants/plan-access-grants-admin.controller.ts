@@ -37,6 +37,7 @@ export class PlanAccessGrantsAdminController {
       profile_id,
       plan_id: body.plan_id,
       expires_at: body.expires_at,
+      notify_days_before: body.notify_days_before,
       reason: body.reason,
       dealership: body.dealership,
       granted_by_user_id: admin_user_id,

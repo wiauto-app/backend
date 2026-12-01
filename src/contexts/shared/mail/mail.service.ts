@@ -512,6 +512,31 @@ export class MailService {
     }
   }
 
+  async sendPlanGrantExpiringEmail(payload: {
+    to: string;
+    name: string | null;
+    plan_name: string;
+    expires_at_label: string;
+    days_left: number;
+    cta_url: string;
+  }): Promise<void> {
+    const html = this.mail_template_renderer.renderPlanGrantExpiring(payload);
+
+    try {
+      await this.mailerService.sendMail({
+        to: payload.to,
+        subject: `Tu plan ${payload.plan_name} vence el ${payload.expires_at_label}`,
+        html,
+      });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo enviar el aviso de vencimiento de plan a ${payload.to}`,
+        error as Error,
+      );
+      throw error;
+    }
+  }
+
   async sendSubscriptionEndedEmail(payload: {
     to: string;
     plan_name: string;

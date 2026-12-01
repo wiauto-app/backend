@@ -932,6 +932,47 @@ export class MailTemplateRenderer {
     });
   }
 
+  renderPlanGrantExpiring(payload: {
+    name: string | null;
+    plan_name: string;
+    expires_at_label: string;
+    days_left: number;
+    cta_url: string;
+  }): string {
+    const trimmed_name = payload.name?.trim() ?? "";
+    const greeting = trimmed_name
+      ? `Hola ${this.escapeHtml(trimmed_name)},`
+      : "Hola,";
+    const escaped_plan = this.escapeHtml(payload.plan_name);
+    const escaped_date = this.escapeHtml(payload.expires_at_label);
+    const days_label =
+      payload.days_left <= 1
+        ? "menos de 1 día"
+        : `${payload.days_left} días`;
+
+    const body = `<p style="margin:0 0 16px;font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#374151;">
+        ${greeting}
+      </p>
+      <p style="margin:0 0 24px;font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#374151;">
+        Tu plan <strong style="color:#111827;">${escaped_plan}</strong> vence el
+        <strong style="color:#111827;">${escaped_date}</strong> (quedan ${days_label}).
+      </p>
+      <p style="margin:0;font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#374151;">
+        Para seguir disfrutando de sus ventajas sin interrupciones, renueva tu plan o
+        ponte en contacto con nuestro equipo antes de esa fecha.
+      </p>`;
+
+    return this.renderBase({
+      preheader: `Tu plan ${payload.plan_name} vence el ${payload.expires_at_label}.`,
+      title: "Tu plan vence pronto",
+      body,
+      cta_label: "Ver planes",
+      cta_href: payload.cta_url,
+      footer_note:
+        "Si ya has gestionado la renovación con nuestro equipo, ignora este mensaje.",
+    });
+  }
+
   renderSubscriptionEnded(payload: { plan_name: string }): string {
     const escaped_plan = this.escapeHtml(payload.plan_name);
 

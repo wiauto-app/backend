@@ -39,6 +39,37 @@ export class BillingNotificationMailService {
     await this.outbound_mail_enqueue_service.enqueue_subscription_ended(payload);
   }
 
+  /**
+   * Aviso previo al vencimiento de un grant manual. `job_id` por grant: un reintento
+   * del job diario no duplica el correo.
+   */
+  async enqueuePlanGrantExpiring(payload: {
+    profile_id: string;
+    grant_id: string;
+    plan_name: string;
+    expires_at_label: string;
+    days_left: number;
+  }): Promise<void> {
+    const profile = await this.billing_profile_repository.findById(
+      payload.profile_id,
+    );
+    if (!profile?.email) {
+      return;
+    }
+
+    await this.outbound_mail_enqueue_service.enqueue_plan_grant_expiring(
+      {
+        to: profile.email,
+        name: profile.name ?? null,
+        plan_name: payload.plan_name,
+        expires_at_label: payload.expires_at_label,
+        days_left: payload.days_left,
+        cta_url: getFrontendUrl("PLANS"),
+      },
+      `plan-grant-expiring-${payload.grant_id}`,
+    );
+  }
+
   async enqueueCheckoutAbandoned(payload: {
     to: string;
     plan_name: string | null;

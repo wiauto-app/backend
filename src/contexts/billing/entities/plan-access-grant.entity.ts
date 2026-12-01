@@ -49,6 +49,14 @@ export class PlanAccessGrantEntity {
   @Column({ name: "expired_processed_at", type: "timestamp", nullable: true })
   expired_processed_at!: Date | null;
 
+  /** Días de antelación para avisar del vencimiento (NULL = sin aviso). */
+  @Column({ name: "notify_days_before", type: "int", nullable: true })
+  notify_days_before!: number | null;
+
+  /** Marcado por el job de avisos tras notificar al usuario (se avisa una sola vez). */
+  @Column({ name: "expiry_reminder_sent_at", type: "timestamp", nullable: true })
+  expiry_reminder_sent_at!: Date | null;
+
   @CreateDateColumn({ name: "created_at" })
   created_at!: Date;
 

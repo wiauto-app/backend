@@ -142,6 +142,17 @@ export interface OutboundMailSubscriptionEndedJobData {
   plan_name: string;
 }
 
+export const OUTBOUND_MAIL_JOB_PLAN_GRANT_EXPIRING = "plan_grant_expiring";
+
+export interface OutboundMailPlanGrantExpiringJobData {
+  to: string;
+  name: string | null;
+  plan_name: string;
+  expires_at_label: string;
+  days_left: number;
+  cta_url: string;
+}
+
 export const OUTBOUND_MAIL_JOB_CHECKOUT_ABANDONED = "checkout_abandoned";
 
 export interface OutboundMailCheckoutAbandonedJobData {

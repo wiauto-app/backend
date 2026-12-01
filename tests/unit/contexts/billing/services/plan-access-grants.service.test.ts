@@ -1,4 +1,4 @@
-import { ConflictException } from "@nestjs/common";
+import { BadRequestException, ConflictException } from "@nestjs/common";
 import { vi } from "vitest";
 
 vi.mock(
@@ -106,6 +106,23 @@ const createService = (
     })),
     update: vi.fn().mockResolvedValue(),
     find: vi.fn().mockResolvedValue([]),
+    createQueryBuilder: vi.fn().mockImplementation(() => reminder_query),
+  };
+
+  const reminder_query = {
+    innerJoinAndSelect: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    getMany: vi.fn().mockResolvedValue([]),
+  };
+
+  const billing_notification_mail_service = {
+    enqueuePlanGrantExpiring: vi.fn().mockResolvedValue(undefined),
+  };
+  const notification_channel_dispatcher = {
+    notify: vi.fn().mockResolvedValue(undefined),
   };
 
   const service = new PlanAccessGrantsService(
@@ -125,9 +142,20 @@ const createService = (
       exists: vi.fn().mockResolvedValue(options.has_paid_subscription === true),
     } as never,
     { syncForProfile: vi.fn().mockResolvedValue() } as never,
+    billing_notification_mail_service as never,
+    notification_channel_dispatcher as never,
   );
 
-  return { service, dealership_service, grant_repository, calls, saved_grants };
+  return {
+    service,
+    dealership_service,
+    grant_repository,
+    reminder_query,
+    billing_notification_mail_service,
+    notification_channel_dispatcher,
+    calls,
+    saved_grants,
+  };
 };
 
 describe("PlanAccessGrantsService.assign", () => {
@@ -212,6 +240,171 @@ describe("PlanAccessGrantsService.assign", () => {
       profile_id,
       dealership_plan_id,
     );
+  });
+});
+
+describe("PlanAccessGrantsService.assign notify_days_before", () => {
+  const future = () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  it("usa 5 días por defecto si hay expires_at y no se indica antelación", async () => {
+    const { service, saved_grants } = createService();
+
+    await service.assign({
+      profile_id,
+      plan_id: particular_plan_id,
+      granted_by_user_id: admin_id,
+      expires_at: future(),
+    });
+
+    expect(saved_grants.at(-1)?.notify_days_before).toBe(5);
+    expect(saved_grants.at(-1)?.expiry_reminder_sent_at).toBeNull();
+  });
+
+  it("respeta la antelación indicada y null desactiva el aviso", async () => {
+    const { service, saved_grants } = createService();
+
+    await service.assign({
+      profile_id,
+      plan_id: particular_plan_id,
+      granted_by_user_id: admin_id,
+      expires_at: future(),
+      notify_days_before: 15,
+    });
+    expect(saved_grants.at(-1)?.notify_days_before).toBe(15);
+
+    await service.assign({
+      profile_id,
+      plan_id: particular_plan_id,
+      granted_by_user_id: admin_id,
+      expires_at: future(),
+      notify_days_before: null,
+    });
+    expect(saved_grants.at(-1)?.notify_days_before).toBeNull();
+  });
+
+  it("guarda null sin expires_at aunque se indique antelación", async () => {
+    const { service, saved_grants } = createService();
+
+    await service.assign({
+      profile_id,
+      plan_id: particular_plan_id,
+      granted_by_user_id: admin_id,
+      notify_days_before: 7,
+    });
+
+    expect(saved_grants.at(-1)?.notify_days_before).toBeNull();
+  });
+
+  it("rechaza una antelación no permitida", async () => {
+    const { service, saved_grants } = createService();
+
+    await expect(
+      service.assign({
+        profile_id,
+        plan_id: particular_plan_id,
+        granted_by_user_id: admin_id,
+        expires_at: future(),
+        notify_days_before: 4,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(saved_grants).toHaveLength(0);
+  });
+});
+
+describe("PlanAccessGrantsService.processExpiryReminders", () => {
+  const now = new Date("2026-11-30T08:00:00Z");
+  const expiring_grant = (id: string) => ({
+    id,
+    profile_id,
+    plan_id: particular_plan_id,
+    notify_days_before: 5,
+    expires_at: new Date("2026-12-03T10:00:00Z"),
+    plan: { name: "Particular" },
+  });
+
+  it("envía email + notificación y marca expiry_reminder_sent_at", async () => {
+    const {
+      service,
+      grant_repository,
+      reminder_query,
+      billing_notification_mail_service,
+      notification_channel_dispatcher,
+    } = createService();
+    reminder_query.getMany.mockResolvedValueOnce([expiring_grant("g-1")]);
+
+    const notified = await service.processExpiryReminders(now);
+
+    expect(notified).toBe(1);
+    expect(
+      billing_notification_mail_service.enqueuePlanGrantExpiring,
+    ).toHaveBeenCalledWith({
+      profile_id,
+      grant_id: "g-1",
+      plan_name: "Particular",
+      expires_at_label: "3 de diciembre de 2026",
+      days_left: 4,
+    });
+    expect(notification_channel_dispatcher.notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profile_id,
+        category: "plan_expiring",
+        title: "Tu plan vence pronto",
+        body: "Tu plan Particular vence el 3 de diciembre de 2026.",
+        data: {
+          grant_id: "g-1",
+          plan_id: particular_plan_id,
+          expires_at: "2026-12-03T10:00:00.000Z",
+        },
+        exclude_channels: ["email"],
+      }),
+    );
+    expect(grant_repository.update).toHaveBeenCalledWith("g-1", {
+      expiry_reminder_sent_at: now,
+    });
+  });
+
+  it("no marca el grant que falla y sigue con el resto", async () => {
+    const {
+      service,
+      grant_repository,
+      reminder_query,
+      notification_channel_dispatcher,
+    } = createService();
+    reminder_query.getMany.mockResolvedValueOnce([
+      expiring_grant("g-fail"),
+      expiring_grant("g-ok"),
+    ]);
+    notification_channel_dispatcher.notify.mockRejectedValueOnce(new Error("boom"));
+
+    const notified = await service.processExpiryReminders(now);
+
+    expect(notified).toBe(1);
+    expect(grant_repository.update).toHaveBeenCalledTimes(1);
+    expect(grant_repository.update).toHaveBeenCalledWith("g-ok", {
+      expiry_reminder_sent_at: now,
+    });
+  });
+
+  it("pagina por cursor de id para no reprocesar los que fallan", async () => {
+    const { service, reminder_query, billing_notification_mail_service } =
+      createService();
+    const full_batch = Array.from({ length: 100 }, (_, index) =>
+      expiring_grant(`g-${String(index).padStart(3, "0")}`),
+    );
+    billing_notification_mail_service.enqueuePlanGrantExpiring.mockRejectedValue(
+      new Error("smtp down"),
+    );
+    reminder_query.getMany
+      .mockResolvedValueOnce(full_batch)
+      .mockResolvedValueOnce([]);
+
+    const notified = await service.processExpiryReminders(now);
+
+    expect(notified).toBe(0);
+    expect(reminder_query.getMany).toHaveBeenCalledTimes(2);
+    expect(reminder_query.andWhere).toHaveBeenCalledWith("pag.id > :cursor", {
+      cursor: "g-099",
+    });
   });
 });
 

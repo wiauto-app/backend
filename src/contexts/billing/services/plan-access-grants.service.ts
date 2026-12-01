@@ -19,12 +19,24 @@ import { SubscriptionPlanEntity } from "../entities/subscription-plan.entity";
 import { PLAN_AUDIENCE, SUBSCRIPTION_STATUS } from "../types/billing.enums";
 import { PlanVersionsService } from "./plan-versions.service";
 import { VehiclePublisherSyncService } from "@/src/contexts/vehicles/services/vehicle-publisher-sync.service";
+import { NotificationChannelDispatcher } from "@/src/contexts/alerts/services/notification-channel-dispatcher.service";
+import {
+  PLAN_EXPIRING_NOTIFICATION_CATEGORY,
+  PLAN_GRANT_NOTIFY_DAYS_BEFORE_DEFAULT,
+  PLAN_GRANT_NOTIFY_DAYS_BEFORE_OPTIONS,
+} from "../types/plan-access-grant-reminder";
+import { BillingNotificationMailService } from "./billing-notification-mail.service";
 
 export interface AssignPlanAccessGrantInput {
   profile_id: string;
   plan_id: string;
   granted_by_user_id: string;
   expires_at?: string | null;
+  /**
+   * Días de antelación del aviso de vencimiento. `undefined` con `expires_at` => 5;
+   * `null` => sin aviso. Sin `expires_at` siempre queda en `null`.
+   */
+  notify_days_before?: number | null;
   reason?: string | null;
   /** Datos mínimos para crear el concesionario si el plan es de concesionario y el perfil no tiene uno. */
   dealership?: AdminDealershipMinimalInput | null;
@@ -38,6 +50,32 @@ const PAID_SUBSCRIPTION_STATUSES = [
 ];
 
 const EXPIRED_GRANTS_BATCH_SIZE = 100;
+const EXPIRY_REMINDERS_BATCH_SIZE = 100;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const MADRID_TIME_ZONE = "Europe/Madrid";
+
+const resolve_notify_days_before = (
+  expires_at: Date | null,
+  notify_days_before: number | null | undefined,
+): number | null => {
+  if (!expires_at) {
+    return null;
+  }
+  if (notify_days_before === undefined) {
+    return PLAN_GRANT_NOTIFY_DAYS_BEFORE_DEFAULT;
+  }
+  if (
+    notify_days_before !== null &&
+    !(PLAN_GRANT_NOTIFY_DAYS_BEFORE_OPTIONS as readonly number[]).includes(
+      notify_days_before,
+    )
+  ) {
+    throw new BadRequestException(
+      `notify_days_before debe ser uno de: ${PLAN_GRANT_NOTIFY_DAYS_BEFORE_OPTIONS.join(", ")}`,
+    );
+  }
+  return notify_days_before;
+};
 
 @Injectable()
 export class PlanAccessGrantsService {
@@ -57,6 +95,8 @@ export class PlanAccessGrantsService {
     @InjectRepository(SubscriptionEntity)
     private readonly subscription_repository: Repository<SubscriptionEntity>,
     private readonly vehicle_publisher_sync_service: VehiclePublisherSyncService,
+    private readonly billing_notification_mail_service: BillingNotificationMailService,
+    private readonly notification_channel_dispatcher: NotificationChannelDispatcher,
   ) {}
 
   async findActiveByProfileId(
@@ -100,6 +140,10 @@ export class PlanAccessGrantsService {
     if (expires_at && expires_at.getTime() <= Date.now()) {
       throw new BadRequestException("La fecha de vencimiento debe ser futura");
     }
+    const notify_days_before = resolve_notify_days_before(
+      expires_at,
+      input.notify_days_before,
+    );
     const reason = input.reason?.trim();
     const is_dealership_plan = plan.audience === PLAN_AUDIENCE.DEALERSHIP;
 
@@ -133,6 +177,8 @@ export class PlanAccessGrantsService {
         revoked_by_user_id: null,
         reason: reason === "" ? null : (reason ?? null),
         expires_at,
+        notify_days_before,
+        expiry_reminder_sent_at: null,
         revoked_at: null,
       });
       return created.id;
@@ -219,6 +265,100 @@ export class PlanAccessGrantsService {
   }
 
   /**
+   * Avisa (email + in-app/push) de los grants que vencen dentro de su
+   * `notify_days_before` y marca `expiry_reminder_sent_at`. Un fallo en un grant
+   * se registra y no se marca: se reintenta en el siguiente run. Pagina por id
+   * (cursor) para no reprocesar en bucle los grants que fallan. Devuelve cuántos avisó.
+   */
+  async processExpiryReminders(now: Date = new Date()): Promise<number> {
+    let notified = 0;
+    let cursor: string | null = null;
+    for (;;) {
+      const query = this.grant_repository
+        .createQueryBuilder("pag")
+        .innerJoinAndSelect("pag.plan", "plan")
+        .where("pag.revoked_at IS NULL")
+        .andWhere("pag.expired_processed_at IS NULL")
+        .andWhere("pag.expiry_reminder_sent_at IS NULL")
+        .andWhere("pag.notify_days_before IS NOT NULL")
+        .andWhere("pag.expires_at > :now", { now })
+        .andWhere(
+          "pag.expires_at - pag.notify_days_before * INTERVAL '1 day' <= :now",
+          { now },
+        )
+        .orderBy("pag.id", "ASC")
+        .limit(EXPIRY_REMINDERS_BATCH_SIZE);
+      if (cursor) {
+        query.andWhere("pag.id > :cursor", { cursor });
+      }
+      const pending = await query.getMany();
+      if (pending.length === 0) {
+        return notified;
+      }
+
+      for (const grant of pending) {
+        try {
+          await this.sendExpiryReminder(grant, now);
+          await this.grant_repository.update(grant.id, {
+            expiry_reminder_sent_at: now,
+          });
+          notified += 1;
+        } catch (error) {
+          this.logger.error(
+            `No se pudo avisar del vencimiento del grant ${grant.id}`,
+            error instanceof Error ? error.stack : String(error),
+          );
+        }
+      }
+
+      cursor = pending[pending.length - 1].id;
+      if (pending.length < EXPIRY_REMINDERS_BATCH_SIZE) {
+        return notified;
+      }
+    }
+  }
+
+  private async sendExpiryReminder(
+    grant: PlanAccessGrantEntity,
+    now: Date,
+  ): Promise<void> {
+    if (!grant.expires_at) {
+      return;
+    }
+    const plan_name = grant.plan.name;
+    const expires_at_label = grant.expires_at.toLocaleDateString("es-ES", {
+      dateStyle: "long",
+      timeZone: MADRID_TIME_ZONE,
+    });
+    const days_left = Math.max(
+      1,
+      Math.ceil((grant.expires_at.getTime() - now.getTime()) / ONE_DAY_MS),
+    );
+
+    await this.billing_notification_mail_service.enqueuePlanGrantExpiring({
+      profile_id: grant.profile_id,
+      grant_id: grant.id,
+      plan_name,
+      expires_at_label,
+      days_left,
+    });
+
+    // El email dedicado ya se encola arriba: el dispatcher solo entrega in-app/push.
+    await this.notification_channel_dispatcher.notify({
+      profile_id: grant.profile_id,
+      category: PLAN_EXPIRING_NOTIFICATION_CATEGORY,
+      title: "Tu plan vence pronto",
+      body: `Tu plan ${plan_name} vence el ${expires_at_label}.`,
+      data: {
+        grant_id: grant.id,
+        plan_id: grant.plan_id,
+        expires_at: grant.expires_at.toISOString(),
+      },
+      exclude_channels: ["email"],
+    });
+  }
+
+  /**
    * Quita `billing_plan_id` del concesionario si lo puso este grant y el perfil
    * no tiene una suscripción de pago vigente; después resincroniza el publicador.
    */
@@ -265,6 +405,8 @@ export class PlanAccessGrantsService {
       plan_version: grant.plan_version.version,
       reason: grant.reason,
       expires_at: grant.expires_at,
+      notify_days_before: grant.notify_days_before,
+      expiry_reminder_sent_at: grant.expiry_reminder_sent_at,
       created_at: grant.created_at,
     };
   }

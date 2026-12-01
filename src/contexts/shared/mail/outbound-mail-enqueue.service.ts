@@ -20,6 +20,7 @@ import {
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_WELCOME,
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_CANCEL_SCHEDULED,
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_ENDED,
+  OUTBOUND_MAIL_JOB_PLAN_GRANT_EXPIRING,
   OUTBOUND_MAIL_JOB_CHECKOUT_ABANDONED,
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_PAYMENT_FAILED,
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_PAYMENT_RECEIVED,
@@ -65,6 +66,7 @@ import {
   OutboundMailSellerVehicleJobData,
   OutboundMailSubscriptionCancelScheduledJobData,
   OutboundMailSubscriptionEndedJobData,
+  OutboundMailPlanGrantExpiringJobData,
   OutboundMailSubscriptionPaymentFailedJobData,
   OutboundMailSubscriptionPaymentReceivedJobData,
   OutboundMailSubscriptionPlanChangedJobData,
@@ -171,6 +173,17 @@ export class OutboundMailEnqueueService {
     data: OutboundMailSubscriptionEndedJobData,
   ): Promise<void> {
     await this.outbound_mail_queue.add(OUTBOUND_MAIL_JOB_SUBSCRIPTION_ENDED, data);
+  }
+
+  async enqueue_plan_grant_expiring(
+    data: OutboundMailPlanGrantExpiringJobData,
+    job_id?: string,
+  ): Promise<void> {
+    await this.outbound_mail_queue.add(
+      OUTBOUND_MAIL_JOB_PLAN_GRANT_EXPIRING,
+      data,
+      job_id ? { jobId: job_id } : undefined,
+    );
   }
 
   async enqueue_checkout_abandoned(

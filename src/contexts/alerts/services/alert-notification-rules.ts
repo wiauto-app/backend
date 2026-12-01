@@ -69,6 +69,9 @@ export const is_category_toggle_enabled = (
       return preferences.notify_new_messages;
     case "seller_reply":
       return preferences.notify_seller_replies;
+    case "plan_expiring":
+      // Aviso de cuenta/facturación: no depende de toggles de alertas.
+      return true;
     default:
       if (category.startsWith("proactive_")) {
         return true;

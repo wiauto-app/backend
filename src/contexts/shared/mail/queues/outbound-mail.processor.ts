@@ -22,6 +22,7 @@ import {
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_WELCOME,
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_CANCEL_SCHEDULED,
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_ENDED,
+  OUTBOUND_MAIL_JOB_PLAN_GRANT_EXPIRING,
   OUTBOUND_MAIL_JOB_CHECKOUT_ABANDONED,
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_PAYMENT_FAILED,
   OUTBOUND_MAIL_JOB_SUBSCRIPTION_PAYMENT_RECEIVED,
@@ -66,6 +67,7 @@ import {
   OutboundMailSellerVehicleJobData,
   OutboundMailSubscriptionCancelScheduledJobData,
   OutboundMailSubscriptionEndedJobData,
+  OutboundMailPlanGrantExpiringJobData,
   OutboundMailSubscriptionPaymentFailedJobData,
   OutboundMailSubscriptionPaymentReceivedJobData,
   OutboundMailSubscriptionPlanChangedJobData,
@@ -200,6 +202,12 @@ export class OutboundMailProcessor extends WorkerHost {
     if (job.name === OUTBOUND_MAIL_JOB_SUBSCRIPTION_ENDED) {
       const data = job.data as OutboundMailSubscriptionEndedJobData;
       await this.mail_service.sendSubscriptionEndedEmail(data);
+      return;
+    }
+
+    if (job.name === OUTBOUND_MAIL_JOB_PLAN_GRANT_EXPIRING) {
+      const data = job.data as OutboundMailPlanGrantExpiringJobData;
+      await this.mail_service.sendPlanGrantExpiringEmail(data);
       return;
     }
 

@@ -2,6 +2,7 @@ import { Module, forwardRef } from "@nestjs/common";
 import { BullModule } from "@nestjs/bullmq";
 import { TypeOrmModule } from "@nestjs/typeorm";
 
+import { AlertsModule } from "@/src/contexts/alerts/alerts.module";
 import { AssistantModule } from "@/src/contexts/assistant/assistant.module";
 import { MeSessionCacheModule } from "@/src/contexts/auth/me-session-cache.module";
 import { ProfileModule } from "@/src/contexts/profiles/profile.module";
@@ -98,6 +99,8 @@ import { PLAN_ACCESS_GRANT_EXPIRY_QUEUE } from "./queues/plan-access-grant-expir
 @Module({
   imports: [
     forwardRef(() => AssistantModule),
+    // AlertsModule -> VehiclesModule -> BillingModule: ciclo, de ahí el forwardRef.
+    forwardRef(() => AlertsModule),
     ProfileModule,
     MeSessionCacheModule,
     BullModule.registerQueue({ name: PLAN_ACCESS_GRANT_EXPIRY_QUEUE }),
