@@ -5,6 +5,7 @@ export interface PrimitiveVehicleType {
   name: string;
   slug: string;
   image_url?: string | null;
+  order?: number;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -41,6 +42,7 @@ export class VehicleType {
       name: this.primitiveVehicleType.name,
       slug: this.primitiveVehicleType.slug,
       image_url: this.primitiveVehicleType.image_url,
+      order: this.primitiveVehicleType.order,
       created_at: this.primitiveVehicleType.created_at,
       updated_at: this.primitiveVehicleType.updated_at,
     };

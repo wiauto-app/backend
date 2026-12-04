@@ -45,7 +45,7 @@ export class VehicleFiltersService {
       this.vehicle_types_service.findAll({
         page: 1,
         limit: 100,
-        order_by: "name",
+        order_by: "order",
         order_direction: "ASC",
         skip: 0,
       }),

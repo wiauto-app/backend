@@ -1,5 +1,5 @@
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { In, Repository } from "typeorm";
 
 import { Injectable } from "@/src/contexts/shared/dependency-injectable/injectable";
 import { CatalogPaginationFilter } from "@/src/contexts/shared/types/catalog-pagination.filter";
@@ -17,6 +17,7 @@ const VEHICLE_TYPE_SORT_KEYS = new Set([
   "id",
   "name",
   "slug",
+  "order",
   "created_at",
   "updated_at",
 ]);
@@ -46,11 +47,13 @@ export class VehicleTypesService {
     const image_url = input.image_url
       ? await this.finalize_image_storage_path_service.execute(input.image_url)
       : null;
+    const order = await this.nextOrder();
     const row = this.vehicle_type_repository.create({
       id: uuidv4(),
       name,
       slug: slugify(name),
       image_url,
+      order,
     });
     const saved = await this.vehicle_type_repository.save(row);
     return { vehicleType: this.toPrimitive(saved) };
@@ -104,7 +107,7 @@ export class VehicleTypesService {
       filter,
       map_row: (row) => this.toPrimitive(row),
       allowed_sort_keys: VEHICLE_TYPE_SORT_KEYS,
-      default_sort_key: "created_at",
+      default_sort_key: "order",
     });
   }
 
@@ -124,6 +127,28 @@ export class VehicleTypesService {
     return this.toPrimitive(row);
   }
 
+  /** Asigna `order` = posición en `ids` (0..n-1). */
+  async reorder(ids: string[]): Promise<{ ok: true }> {
+    const existing = await this.vehicle_type_repository.find({
+      select: { id: true },
+      where: { id: In(ids) },
+    });
+    const existing_ids = new Set(existing.map((row) => row.id));
+    const missing_id = ids.find((id) => !existing_ids.has(id));
+    if (missing_id) {
+      throw new VehicleTypeNotFoundException(missing_id);
+    }
+
+    await this.vehicle_type_repository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(VehicleTypeEntity);
+      for (const [index, id] of ids.entries()) {
+        await repository.update({ id }, { order: index });
+      }
+    });
+
+    return { ok: true };
+  }
+
   async remove(id: string): Promise<void> {
     await this.vehicle_type_repository.delete(id);
   }
@@ -134,8 +159,18 @@ export class VehicleTypesService {
       name: row.name,
       slug: row.slug,
       image_url: row.image_url,
+      order: row.order,
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
+  }
+
+  private async nextOrder(): Promise<number> {
+    const result = await this.vehicle_type_repository
+      .createQueryBuilder("vehicle_type")
+      .select('MAX(vehicle_type."order")', "max")
+      .getRawOne<{ max: number | null }>();
+    const max = result?.max;
+    return max === null || max === undefined ? 0 : Number(max) + 1;
   }
 }

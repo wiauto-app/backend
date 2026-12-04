@@ -15,6 +15,9 @@ export class VehicleTypeEntity implements PrimitiveVehicleType {
   @Column({ type: "varchar", nullable: true })
   image_url: string | null;
 
+  @Column({ type: "int", default: 0 })
+  order: number;
+
   @CreateDateColumn()
   created_at: Date;
 
