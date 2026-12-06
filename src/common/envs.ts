@@ -86,6 +86,21 @@ const envsSchema = z.object({
    * sirve tal cual en cuanto se publica (sin MP4 optimizado ni miniatura).
    */
   VIDEO_PROCESSING_ENABLED: z.stringbool().default(false),
+  /**
+   * Preset de libx264. `veryfast` usa ~3× menos CPU que `medium` a cambio de
+   * archivos ~10-20 % más pesados con el mismo CRF.
+   */
+  VIDEO_FFMPEG_PRESET: z
+    .enum(["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow"])
+    .default("veryfast"),
+  /** Hilos de FFmpeg: igual a las CPUs del contenedor worker (no a las del host). */
+  VIDEO_FFMPEG_THREADS: z.coerce.number().int().min(1).max(16).default(2),
+  /**
+   * Hilos de libvips por imagen (sharp). Por defecto sharp usa tantos como
+   * núcleos ve el contenedor (los del host), lo que satura la CPU cuando se
+   * procesan varias imágenes a la vez.
+   */
+  SHARP_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),
   
   /** Endpoint S3 de cuenta R2. Ej: https://<ACCOUNT_ID>.r2.cloudflarestorage.com */
   R2_S3_ENDPOINT: z.string(),

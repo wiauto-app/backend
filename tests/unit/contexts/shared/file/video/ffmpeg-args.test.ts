@@ -23,13 +23,27 @@ describe("buildTranscodeArgs", () => {
     expect(valueAfter(args, "-i")).toBe("/tmp/in.mov");
     expect(valueAfter(args, "-c:v")).toBe("libx264");
     expect(valueAfter(args, "-crf")).toBe("23");
-    expect(valueAfter(args, "-preset")).toBe("medium");
+    expect(valueAfter(args, "-preset")).toBe("veryfast");
+    expect(valueAfter(args, "-threads")).toBe("2");
     expect(valueAfter(args, "-pix_fmt")).toBe("yuv420p");
     expect(valueAfter(args, "-c:a")).toBe("aac");
     expect(valueAfter(args, "-movflags")).toBe("+faststart");
     expect(valueAfter(args, "-vf")).toBe(buildScaleFilter());
     expect(args).toContain("0:a:0?");
     expect(args.at(-1)).toBe("/tmp/out.mp4");
+  });
+
+  it("acepta preset e hilos configurables", () => {
+    const args = buildTranscodeArgs({
+      input: "a",
+      output: "b",
+      is_hdr: false,
+      preset: "medium",
+      threads: 4,
+    });
+
+    expect(valueAfter(args, "-preset")).toBe("medium");
+    expect(valueAfter(args, "-threads")).toBe("4");
   });
 
   it("añade tone mapping a SDR solo para HDR", () => {

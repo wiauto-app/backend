@@ -65,6 +65,7 @@ import {
   PushMaintenanceProcessor,
 } from "./queues/push-maintenance.processor";
 import { PUSH_MAINTENANCE_QUEUE } from "./queues/push-maintenance.queue.constants";
+import { backgroundJobProviders } from "@/src/common/app-role";
 
 @Module({
   imports: [
@@ -112,8 +113,6 @@ import { PUSH_MAINTENANCE_QUEUE } from "./queues/push-maintenance.queue.constant
     FcmPushClient,
     ExpoPushClient,
     PushMaintenanceEnqueueService,
-    PushMaintenanceProcessor,
-    PushMaintenanceBootstrapService,
     {
       provide: PUSH_CONFIG,
       useFactory: (): PushConfig => ({
@@ -130,9 +129,6 @@ import { PUSH_MAINTENANCE_QUEUE } from "./queues/push-maintenance.queue.constant
     NotificationGateway,
     WsJwtGuard,
     AlertDigestEnqueueService,
-    AlertProcessingProcessor,
-    AlertDigestProcessor,
-    AlertDigestBootstrapService,
     AlertEmailNotificationService,
     TypeOrmAlertRepository,
     TypeOrmAlertNotificationPreferencesRepository,
@@ -143,6 +139,14 @@ import { PUSH_MAINTENANCE_QUEUE } from "./queues/push-maintenance.queue.constant
       provide: AlertNotificationDispatcher,
       useExisting: AlertEmailNotificationService,
     },
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([
+      PushMaintenanceProcessor,
+      PushMaintenanceBootstrapService,
+      AlertProcessingProcessor,
+      AlertDigestProcessor,
+      AlertDigestBootstrapService,
+    ]),
   ],
   exports: [
     TypeOrmAlertRepository,

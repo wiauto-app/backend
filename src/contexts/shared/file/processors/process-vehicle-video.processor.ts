@@ -12,6 +12,7 @@ import {
   VEHICLE_VIDEO_STATUS,
   VideosEntity,
 } from "@/src/contexts/vehicles/entities/videos.entity";
+import { envs } from "@/src/common/envs";
 import { VehicleDetailCacheService } from "@/src/contexts/vehicles/services/vehicle-detail-cache.service";
 import {
   type ProcessVehicleVideoJob,
@@ -105,6 +106,8 @@ export class ProcessVehicleVideoProcessor extends WorkerHost {
           output: optimized,
           is_hdr: probe.is_hdr,
           can_tonemap: capabilities.has_zscale,
+          preset: envs.VIDEO_FFMPEG_PRESET,
+          threads: envs.VIDEO_FFMPEG_THREADS,
         }),
         TRANSCODE_TIMEOUT_MS,
       );

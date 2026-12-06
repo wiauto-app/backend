@@ -95,6 +95,7 @@ import {
   PlanAccessGrantExpiryProcessor,
 } from "./queues/plan-access-grant-expiry.processor";
 import { PLAN_ACCESS_GRANT_EXPIRY_QUEUE } from "./queues/plan-access-grant-expiry.queue.constants";
+import { backgroundJobProviders } from "@/src/common/app-role";
 
 @Module({
   imports: [
@@ -178,8 +179,6 @@ import { PLAN_ACCESS_GRANT_EXPIRY_QUEUE } from "./queues/plan-access-grant-expir
     PlanLeadRequestsService,
     PlanContactLeadsService,
     PlanAccessGrantsService,
-    PlanAccessGrantExpiryProcessor,
-    PlanAccessGrantExpiryBootstrapService,
     PlanLeadRequestNotificationMailService,
     BillingNotificationMailService,
     StripeWebhookService,
@@ -193,6 +192,11 @@ import { PLAN_ACCESS_GRANT_EXPIRY_QUEUE } from "./queues/plan-access-grant-expir
     TypeOrmStripeWebhookEventRepository,
     TypeOrmBillingProfileRepository,
     TypeOrmPlanLeadRequestRepository,
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([
+      PlanAccessGrantExpiryProcessor,
+      PlanAccessGrantExpiryBootstrapService,
+    ]),
   ],
   exports: [
     EntitlementsService,

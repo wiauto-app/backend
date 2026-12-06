@@ -9,6 +9,7 @@ import { MailService } from "./mail.service";
 import { OutboundMailEnqueueService } from "./outbound-mail-enqueue.service";
 import { OutboundMailProcessor } from "./queues/outbound-mail.processor";
 import { OUTBOUND_MAIL_QUEUE } from "./queues/outbound-mail.queue.constants";
+import { backgroundJobProviders } from "@/src/common/app-role";
 
 @Global()
 @Module({
@@ -16,7 +17,13 @@ import { OUTBOUND_MAIL_QUEUE } from "./queues/outbound-mail.queue.constants";
     MailerModule.forRoot(MailerConfig),
     BullModule.registerQueue({ name: OUTBOUND_MAIL_QUEUE }),
   ],
-  providers: [MailService, MailTemplateRenderer, OutboundMailEnqueueService, OutboundMailProcessor],
+  providers: [
+    MailService,
+    MailTemplateRenderer,
+    OutboundMailEnqueueService,
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([OutboundMailProcessor]),
+  ],
   exports: [MailService, OutboundMailEnqueueService],
 })
 export class MailModule {}

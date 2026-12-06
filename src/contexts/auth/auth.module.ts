@@ -52,6 +52,7 @@ import { VehicleSearchModule } from "../vehicles/search/vehicle-search.module";
 import { VehicleEntity } from "../vehicles/entities/vehicle.entity";
 import { ReferralsModule } from "../referrals/referrals.module";
 import { VehiclesModule } from "../vehicles/vehicles.module";
+import { backgroundJobProviders } from "@/src/common/app-role";
 
 @Module({
   controllers: [
@@ -81,13 +82,16 @@ import { VehiclesModule } from "../vehicles/vehicles.module";
     AccountSettingsService,
     PasswordRecoveryService,
     EmailVerificationService,
-    EmailVerificationQueue,
     SessionService,
     RefreshTokenService,
     AdminLoginService,
     TwoFactorLoginService,
     TwoFactorChallengeScopeGuard,
     RegisterService,
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([
+      EmailVerificationQueue,
+    ]),
   ],
   imports: [
     PassportModule.register({ defaultStrategy: "jwt" }),

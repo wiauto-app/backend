@@ -6,10 +6,12 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "@/app/app.module";
 import { envs } from "./common/envs";
 import { reportFatal } from "./common/fatal-log/fatal-log";
+import { configureSharp } from "./common/sharp-config";
 
 /**
  * Proceso worker: mismo AppModule sin servidor HTTP. Con `APP_ROLE=worker`
- * consume colas pesadas (FFmpeg de vídeos) fuera del proceso de la API.
+ * consume todas las colas BullMQ (imágenes, vídeos, alertas, correo...) fuera
+ * del proceso de la API, que solo encola (ver `common/app-role.ts`).
  */
 async function bootstrap() {
   const logger = new Logger("Worker");
@@ -19,6 +21,7 @@ async function bootstrap() {
     );
   }
 
+  configureSharp();
   const app = await NestFactory.createApplicationContext(AppModule);
   app.enableShutdownHooks();
   logger.log(`Worker listo (APP_ROLE=${envs.APP_ROLE}) 🛠️`);

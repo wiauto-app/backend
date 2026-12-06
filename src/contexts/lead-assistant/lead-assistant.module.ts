@@ -25,6 +25,7 @@ import { LeadAssistantSettingsService } from "./services/lead-assistant-settings
 import { LeadAssistantChatHookService } from "./services/lead-assistant-chat-hook.service";
 import { LeadAssistantLeadHookService } from "./services/lead-assistant-lead-hook.service";
 import { ProfileEntity } from "../profiles/entities/profile.entity";
+import { backgroundJobProviders } from "@/src/common/app-role";
 
 @Module({
   imports: [
@@ -53,9 +54,12 @@ import { ProfileEntity } from "../profiles/entities/profile.entity";
     LeadAssistantReplyGenerationService,
     LeadAssistantReplyJobService,
     LeadAssistantReplyEnqueueService,
-    LeadAssistantReplyProcessor,
     LeadAssistantChatHookService,
     LeadAssistantLeadHookService,
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([
+      LeadAssistantReplyProcessor,
+    ]),
   ],
   exports: [
     LeadAssistantReplyEnqueueService,

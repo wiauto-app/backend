@@ -16,6 +16,7 @@ import { RedisIoAdapter } from "./contexts/shared/websocket/redis-io.adapter";
 import { envs } from "./common/envs";
 import { reportFatal } from "./common/fatal-log/fatal-log";
 import { requestIdMiddleware } from "./common/request-id/request-id.middleware";
+import { configureSharp } from "./common/sharp-config";
 
 const FRONTEND_ORIGINS = new Set((
   process.env.FRONTEND_ORIGINS ??
@@ -26,6 +27,8 @@ const FRONTEND_ORIGINS = new Set((
   .filter(Boolean));
 
 async function bootstrap() {
+  // La API también usa sharp en rutas HTTP (previews de temp-upload, bulk).
+  configureSharp();
   // Dejamos que Nest maneje los body parsers internamente
   const app = await NestFactory.create(AppModule, {
     rawBody: true,

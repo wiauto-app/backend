@@ -25,6 +25,7 @@ import { LEAD_SCORING_QUEUE } from "../queues/lead-scoring.queue.constants";
 import { LeadScoringEnqueueService } from "../queues/lead-scoring-enqueue.service";
 import { LeadScoringProcessor } from "../queues/lead-scoring.processor";
 import { VehiclesModule } from "../vehicles.module";
+import { backgroundJobProviders } from "@/src/common/app-role";
 
 @Module({
   imports: [
@@ -52,8 +53,11 @@ import { VehiclesModule } from "../vehicles.module";
     TypeOrmLeadRepository,
     LeadScoringService,
     LeadScoringEnqueueService,
-    LeadScoringProcessor,
     TurnstileGuard,
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([
+      LeadScoringProcessor,
+    ]),
   ],
   exports: [LeadsService, TypeOrmLeadRepository, LeadScoringService, LeadScoringEnqueueService],
 })

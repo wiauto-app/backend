@@ -36,6 +36,7 @@ import { AppraisalNotificationService } from "./services/appraisal-notification.
 import { AppraisalOpportunitiesService } from "./services/appraisal-opportunities.service";
 import { AppraisalRequestNotificationMailService } from "./services/appraisal-request-notification-mail.service";
 import { AppraisalRequestsService } from "./services/appraisal-requests.service";
+import { backgroundJobProviders } from "@/src/common/app-role";
 
 @Module({
   imports: [
@@ -72,8 +73,6 @@ import { AppraisalRequestsService } from "./services/appraisal-requests.service"
     AppraisalOpportunitiesService,
     AppraisalNotificationService,
     AppraisalExpirationService,
-    AppraisalOffersProcessor,
-    AppraisalOffersBootstrapService,
     GoogleReverseGeocodingService,
     PostgisLocationResolver,
     ReverseGeocodingService,
@@ -81,6 +80,11 @@ import { AppraisalRequestsService } from "./services/appraisal-requests.service"
       provide: ReverseGeocodingPort,
       useExisting: ReverseGeocodingService,
     },
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([
+      AppraisalOffersProcessor,
+      AppraisalOffersBootstrapService,
+    ]),
   ],
 })
 export class AppraisalRequestsModule {}

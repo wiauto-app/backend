@@ -16,6 +16,7 @@ import {
   PROCESS_VEHICLE_IMAGE_QUEUE,
   PROCESS_VEHICLE_VIDEO_QUEUE,
 } from "./media.constants";
+import { backgroundJobProviders } from "@/src/common/app-role";
 import { envs } from "@/src/common/envs";
 import { ImageProcessor } from "./processors/image.processor";
 import { ProcessVehicleImageProcessor } from "./processors/process-vehicle-image.processor";
@@ -95,13 +96,15 @@ import { ImageFormatRegistry } from "./image-formats/image-format-registry.servi
     },
 
     FileQueueAdapter,
-    ImageProcessor,
-    ProcessVehicleImageProcessor,
-    // FFmpeg solo en procesos worker (o `all` en local), nunca en la API
-    // Desactivable con VIDEO_PROCESSING_ENABLED=false (se sirve el original)
-    ...(envs.APP_ROLE === "api" || !envs.VIDEO_PROCESSING_ENABLED
-      ? []
-      : [ProcessVehicleVideoProcessor]),
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([
+      ImageProcessor,
+      ProcessVehicleImageProcessor,
+      TempUploadCleanupProcessor,
+      TempUploadCleanupBootstrapService,
+      // FFmpeg desactivable con VIDEO_PROCESSING_ENABLED=false (se sirve el original)
+      ...(envs.VIDEO_PROCESSING_ENABLED ? [ProcessVehicleVideoProcessor] : []),
+    ]),
     VehicleDetailCacheService,
     {
       provide: FileQueuePort,
@@ -110,8 +113,6 @@ import { ImageFormatRegistry } from "./image-formats/image-format-registry.servi
 
     CleanupAbandonedTempUploadsService,
     CleanupVideoUploadsService,
-    TempUploadCleanupProcessor,
-    TempUploadCleanupBootstrapService,
   ],
   imports: [
     BullModule.registerQueue({ name: UPLOAD_IMAGE_QUEUE }),

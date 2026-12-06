@@ -19,8 +19,9 @@ export interface ProcessVehicleImageJob {
   output_key: string;
 }
 
+// 2 = CPUs del contenedor worker; con SHARP_CONCURRENCY=1 cada imagen usa un hilo.
 @Processor(PROCESS_VEHICLE_IMAGE_QUEUE, {
-  concurrency: 3,
+  concurrency: 2,
 })
 export class ProcessVehicleImageProcessor extends WorkerHost {
   private readonly logger = new Logger(ProcessVehicleImageProcessor.name);

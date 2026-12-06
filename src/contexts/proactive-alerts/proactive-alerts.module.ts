@@ -22,6 +22,7 @@ import { ProactiveAlertDispatchService } from "./services/proactive-alert-dispat
 import { ProactiveAlertEvaluatorService } from "./services/proactive-alert-evaluator.service";
 import { ProactiveAlertEventService } from "./services/proactive-alert-event.service";
 import { ProactiveAlertSettingsService } from "./services/proactive-alert-settings.service";
+import { backgroundJobProviders } from "@/src/common/app-role";
 
 @Module({
   imports: [
@@ -47,9 +48,12 @@ import { ProactiveAlertSettingsService } from "./services/proactive-alert-settin
     ProactiveAlertEvaluatorService,
     ProactiveAlertEventService,
     ProactiveAlertEnqueueService,
-    ProactiveAlertsProcessor,
-    ProactiveAlertsBootstrapService,
     TypeOrmLeadRepository,
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([
+      ProactiveAlertsProcessor,
+      ProactiveAlertsBootstrapService,
+    ]),
   ],
   exports: [ProactiveAlertEventService, ProactiveAlertEnqueueService],
 })

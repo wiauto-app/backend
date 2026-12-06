@@ -21,7 +21,14 @@ export interface TranscodeArgsInput {
   is_hdr: boolean;
   /** ffmpeg con `zscale`; sin él un HDR se convierte sin tone mapping. */
   can_tonemap?: boolean;
+  /** Preset de libx264 (velocidad vs. tamaño). */
+  preset?: string;
+  /** Hilos de FFmpeg; debe coincidir con las CPUs del contenedor. */
+  threads?: number;
 }
+
+export const DEFAULT_TRANSCODE_PRESET = "veryfast";
+export const DEFAULT_TRANSCODE_THREADS = 2;
 
 /** MP4 H.264/AAC con faststart, listo para reproducción progresiva vía CDN. */
 export const buildTranscodeArgs = ({
@@ -29,6 +36,8 @@ export const buildTranscodeArgs = ({
   output,
   is_hdr,
   can_tonemap = true,
+  preset = DEFAULT_TRANSCODE_PRESET,
+  threads = DEFAULT_TRANSCODE_THREADS,
 }: TranscodeArgsInput): string[] => {
   const filters = [buildScaleFilter()];
   if (is_hdr && can_tonemap) {
@@ -49,7 +58,9 @@ export const buildTranscodeArgs = ({
     "-c:v",
     "libx264",
     "-preset",
-    "medium",
+    preset,
+    "-threads",
+    String(threads),
     "-crf",
     "23",
     "-pix_fmt",

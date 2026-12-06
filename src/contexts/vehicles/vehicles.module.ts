@@ -142,6 +142,7 @@ import { ProactiveAlertsModule } from "@/src/contexts/proactive-alerts/proactive
 import { ReferralsModule } from "@/src/contexts/referrals/referrals.module";
 import { VehicleCreationAssertionService } from "./services/vehicle-creation-assertion.service";
 import { DraftVehiclePublicationService } from "./services/draft-vehicle-publication.service";
+import { backgroundJobProviders } from "@/src/common/app-role";
 
 @Module({
   controllers: [
@@ -187,21 +188,13 @@ import { DraftVehiclePublicationService } from "./services/draft-vehicle-publica
     VehicleCreationAssertionService,
     DraftVehiclePublicationService,
     PendingVehicleCreationEnqueueService,
-    PendingVehicleCreationProcessor,
     VehiclePostCommitEnqueueService,
     VehiclePostCommitService,
-    VehiclePostCommitProcessor,
     DraftPublicationOnVerifyEnqueueService,
-    DraftPublicationOnVerifyProcessor,
     VehicleService,
     VehicleFiltersService,
     OwnerDashboardService,
     OwnerStatisticsService,
-    ScheduledVehiclePublishProcessor,
-    ScheduledVehiclePublishBootstrapService,
-    FeaturedVehicleExpiryProcessor,
-    FeaturedVehicleExpiryBootstrapService,
-    VehicleListingExpiryProcessor,
     VehicleListingExpiryScheduler,
     PublishedVehicleSnapshotService,
     GoogleReverseGeocodingService,
@@ -236,6 +229,17 @@ import { DraftVehiclePublicationService } from "./services/draft-vehicle-publica
       provide: ReverseGeocodingPort,
       useExisting: ReverseGeocodingService,
     },
+    // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
+    ...backgroundJobProviders([
+      PendingVehicleCreationProcessor,
+      VehiclePostCommitProcessor,
+      DraftPublicationOnVerifyProcessor,
+      ScheduledVehiclePublishProcessor,
+      ScheduledVehiclePublishBootstrapService,
+      FeaturedVehicleExpiryProcessor,
+      FeaturedVehicleExpiryBootstrapService,
+      VehicleListingExpiryProcessor,
+    ]),
   ],
   imports: [
 
