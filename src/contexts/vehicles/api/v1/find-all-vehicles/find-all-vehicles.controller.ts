@@ -3,6 +3,7 @@ import { Controller, Get, Query, Req, UseGuards } from "@nestjs/common";
 import { GetOptionalUserId } from "@/src/contexts/auth/decorators/GetOptionalUserId.decorator";
 import { OptionalJwtGuard } from "@/src/contexts/auth/guards/optional-jwt.guard";
 import { VehicleService } from "@/src/contexts/vehicles/services/vehicle.service";
+import { resolve_featured_listing_alias } from "@/src/contexts/vehicles/utils/featured-listing.utils";
 import { VehicleSearchHistoryService } from "@/src/contexts/vehicles/search-history/services/vehicle-search-history.service";
 import {
   isSearchRecordingRequested,
@@ -27,6 +28,9 @@ export class FindAllVehiclesController {
     @GetOptionalUserId() profile_id?: string,
     @Req() req?: Request,
   ) {
+    // Alias `is_featured` → `is_seller_featured` antes de listar y registrar.
+    resolve_featured_listing_alias(findAllVehiclesHttpDto);
+
     const result = await this.vehicle_service.findAll(findAllVehiclesHttpDto, profile_id, req?.url);
 
     // Opt-in: solo la pantalla de búsqueda envía `x-record-search: 1`, para no

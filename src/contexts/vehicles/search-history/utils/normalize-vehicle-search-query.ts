@@ -166,6 +166,13 @@ export const normalizeVehicleSearchQuery = (
     }
   }
 
+  // `is_seller_featured=false` lo envía el grid del listado dividido (carrusel
+  // de destacados aparte): no es una intención de búsqueda y rompería el
+  // dedupe con clientes que no lo envían.
+  if (normalized.is_seller_featured === false) {
+    delete normalized.is_seller_featured;
+  }
+
   // lat/lng solo filtran junto con un radio > 0 (ver filters.applier).
   const radius = normalized.radius as number | undefined;
   const has_geo =

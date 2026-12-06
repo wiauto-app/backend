@@ -15,6 +15,7 @@ import { HttpErrorFilter } from "./contexts/shared/exceptions/HttpErrorFilter";
 import { RedisIoAdapter } from "./contexts/shared/websocket/redis-io.adapter";
 import { envs } from "./common/envs";
 import { reportFatal } from "./common/fatal-log/fatal-log";
+import { requestIdMiddleware } from "./common/request-id/request-id.middleware";
 
 const FRONTEND_ORIGINS = new Set((
   process.env.FRONTEND_ORIGINS ??
@@ -39,6 +40,10 @@ async function bootstrap() {
   });
 
 
+  // Primero: correlación con la app móvil (X-Request-Id) y log de cada petición,
+  // incluidas las que se cortan antes de responder.
+  app.use(requestIdMiddleware);
+
   // 1. Fundamental para leer las cookies de Next.js
   app.use(cookieParser());
 
@@ -52,8 +57,8 @@ async function bootstrap() {
         callback(null,false);
       }
     },
-    allowedHeaders: ['Authorization', 'Content-Type', 'X-Record-Search'],
-    exposedHeaders: ['Authorization'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'X-Record-Search', 'X-Request-Id'],
+    exposedHeaders: ['Authorization', 'X-Request-Id'],
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
     credentials: true,
   });

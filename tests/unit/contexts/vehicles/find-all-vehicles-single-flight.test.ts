@@ -109,4 +109,69 @@ describe("VehicleService.findAll single-flight", () => {
     await expect(retry).resolves.toEqual(pageResult);
     expect(vehicleRepository.findAll).toHaveBeenCalledTimes(2);
   });
+
+  describe("orden featured: bucket de rotación en la cache key", () => {
+    const url = "/api/v1/vehicles?is_seller_featured=true&order_by=featured";
+    const featured_dto = () => {
+      const dto = new FindAllVehiclesHttpDto();
+      dto.order_by = "featured";
+      return dto;
+    };
+
+    it("misma hora reutiliza la clave; al cruzar la hora usa otra", async () => {
+      const { service, vehicleRepository, cacheManager, resolveQuery } =
+        createService();
+      const ten_am = new Date("2026-12-05T10:05:00.000Z");
+      const ten_fifty = new Date("2026-12-05T10:50:00.000Z");
+      const eleven_am = new Date("2026-12-05T11:00:00.000Z");
+
+      const first = service.findAll(featured_dto(), undefined, url, ten_am);
+      await flushMicrotasks();
+      resolveQuery();
+      await first;
+
+      await service.findAll(featured_dto(), undefined, url, ten_fifty);
+      expect(vehicleRepository.findAll).toHaveBeenCalledTimes(1);
+
+      const next_hour = service.findAll(featured_dto(), undefined, url, eleven_am);
+      await flushMicrotasks();
+      resolveQuery();
+      await next_hour;
+
+      expect(vehicleRepository.findAll).toHaveBeenCalledTimes(2);
+      const keys = cacheManager.set.mock.calls.map(([key]) => key);
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toMatch(/:b\d+$/);
+      expect(keys[0]).not.toBe(keys[1]);
+
+      const filters = vehicleRepository.findAll.mock.calls.map(
+        (call) => (call as unknown[])[0] as { featured_rotation_bucket?: number },
+      );
+      expect(filters[1].featured_rotation_bucket).toBe(
+        (filters[0].featured_rotation_bucket ?? 0) + 1,
+      );
+    });
+
+    it("sin order_by=featured la clave no lleva bucket", async () => {
+      const { service, cacheManager, vehicleRepository, resolveQuery } =
+        createService();
+
+      const request = service.findAll(
+        new FindAllVehiclesHttpDto(),
+        undefined,
+        "/api/v1/vehicles?page=1",
+      );
+      await flushMicrotasks();
+      resolveQuery();
+      await request;
+
+      expect(cacheManager.set.mock.calls[0][0]).toBe(
+        "find-all-vehicles:/api/v1/vehicles?page=1:undefined",
+      );
+      const filter = (vehicleRepository.findAll.mock.calls[0] as unknown[])[0] as {
+        featured_rotation_bucket?: number;
+      };
+      expect(filter.featured_rotation_bucket).toBeUndefined();
+    });
+  });
 });

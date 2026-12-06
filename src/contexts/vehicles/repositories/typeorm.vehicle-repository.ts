@@ -199,7 +199,11 @@ function entity_to_list_item(entity: VehicleEntity): VehicleListItem {
     lat: Number(entity.lat),
     lng: Number(entity.lng),
     condition: entity.condition,
-    is_featured: entity.is_featured,
+    // Regla activa: un destacado expirado sin barrer por el job ya no cuenta.
+    is_featured: isFeaturedActive({
+      is_featured: entity.is_featured,
+      featured_expires_at: entity.featured_expires_at,
+    }),
     version_summary: map_version_summary(entity),
     created_at: entity.created_at,
     publisher_type: entity.publisher_type,
@@ -1009,7 +1013,13 @@ export class TypeOrmVehicleRepository {
     applyFilters(qb, { ...filter, makes_slugs, models_slugs }, apply_filters_options);
 
     const order_field = order_by ?? "created_at";
-    apply_public_listing_order(qb, order_field, order_direction);
+    apply_public_listing_order(
+      qb,
+      order_field,
+      order_direction,
+      undefined,
+      filter.featured_rotation_bucket,
+    );
 
     const count_qb = qb.clone();
     (

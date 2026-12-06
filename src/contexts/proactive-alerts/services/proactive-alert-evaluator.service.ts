@@ -6,10 +6,6 @@ import { VehicleInsightsService } from "@/src/contexts/vehicles/services/vehicle
 import { TypeOrmLeadRepository } from "@/src/contexts/vehicles/repositories/typeorm.lead-repository";
 import { VehicleEntity } from "@/src/contexts/vehicles/entities/vehicle.entity";
 import { STATUS_VEHICLE } from "@/src/contexts/vehicles/types/vehicle";
-import {
-  FUNNEL_METRIC_KEY,
-  type FunnelMetric,
-} from "@/src/contexts/vehicles/types/vehicle-insights";
 
 import { PROACTIVE_ALERT_TYPE } from "../constants/proactive-alert-types";
 import { ProactiveAlertDispatchService } from "./proactive-alert-dispatch.service";
@@ -19,9 +15,6 @@ import {
   evaluateLeadsPendingReply,
   evaluateListingHealthLow,
   evaluatePriceAboveMarket,
-  // evaluateStaleLowViews, // desactivada temporalmente
-  evaluateViewsNoLeads,
-  evaluateWeeklySummary,
 } from "../utils/proactive-alert-rules";
 
 @Injectable()
@@ -56,29 +49,8 @@ export class ProactiveAlertEvaluatorService {
     }
   }
 
-  async runWeeklySummaryForProfile(profile_id: string): Promise<void> {
-    const stats = await this.lead_repository.summarizeWeeklyEngagement(profile_id);
-    const payload = evaluateWeeklySummary(stats);
-    const week = this.isoWeekKey(new Date());
-    await this.dispatch_service.tryDispatch({
-      profile_id,
-      type: PROACTIVE_ALERT_TYPE.WEEKLY_SUMMARY,
-      dedupe_key: `weekly_summary:${profile_id}:${week}`,
-      payload,
-    });
-  }
-
   async evaluateVehicleBatch(profile_id: string, vehicle_id: string): Promise<void> {
     const insights = await this.vehicle_insights_service.getInsights(vehicle_id);
-
-    const views_metric = this.findMetric(
-      insights.funnel.metrics,
-      FUNNEL_METRIC_KEY.VIEWS,
-    );
-    const leads_metric = this.findMetric(
-      insights.funnel.metrics,
-      FUNNEL_METRIC_KEY.LEADS,
-    );
 
     const price_payload = evaluatePriceAboveMarket({
       verdict: insights.price.verdict ?? "",
@@ -92,43 +64,6 @@ export class ProactiveAlertEvaluatorService {
         dedupe_key: `price_above_market:${vehicle_id}`,
         vehicle_id,
         payload: price_payload,
-      });
-    }
-
-    // TODO: alerta "pocas visitas" (stale_low_views) desactivada temporalmente; no se envía.
-    // const stale_payload = evaluateStaleLowViews({
-    //   days_published: insights.funnel.listing_age_days,
-    //   daily_views: views_metric?.daily_rate ?? 0,
-    //   segment_daily_views: views_metric?.segment_daily_rate ?? 1,
-    //   suggested_price_drop_eur: 500,
-    //   vehicle_id,
-    // });
-    // if (stale_payload) {
-    //   await this.dispatch_service.tryDispatch({
-    //     profile_id,
-    //     type: PROACTIVE_ALERT_TYPE.STALE_LOW_VIEWS,
-    //     dedupe_key: `stale_low_views:${vehicle_id}`,
-    //     vehicle_id,
-    //     payload: stale_payload,
-    //   });
-    // }
-
-    const leads_14d = await this.lead_repository.countLeadsForVehicleSinceDays(
-      vehicle_id,
-      14,
-    );
-    const views_no_leads = evaluateViewsNoLeads({
-      vehicle_id,
-      views_trend: views_metric?.trend ?? "on_par",
-      leads_count_14d: leads_14d,
-    });
-    if (views_no_leads) {
-      await this.dispatch_service.tryDispatch({
-        profile_id,
-        type: PROACTIVE_ALERT_TYPE.VIEWS_NO_LEADS,
-        dedupe_key: `views_no_leads:${vehicle_id}`,
-        vehicle_id,
-        payload: views_no_leads,
       });
     }
 
@@ -177,15 +112,6 @@ export class ProactiveAlertEvaluatorService {
         payload: expiring_payload,
       });
     }
-
-    void leads_metric;
-  }
-
-  private findMetric(
-    metrics: FunnelMetric[],
-    key: (typeof FUNNEL_METRIC_KEY)[keyof typeof FUNNEL_METRIC_KEY],
-  ): FunnelMetric | undefined {
-    return metrics.find((metric) => metric.key === key);
   }
 
   private hoursUntil(date: Date | null): number {
@@ -193,14 +119,5 @@ export class ProactiveAlertEvaluatorService {
       return 999;
     }
     return (date.getTime() - Date.now()) / (60 * 60 * 1000);
-  }
-
-  private isoWeekKey(date: Date): string {
-    const tmp = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-    const day = tmp.getUTCDay() || 7;
-    tmp.setUTCDate(tmp.getUTCDate() + 4 - day);
-    const year_start = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
-    const week = Math.ceil(((tmp.getTime() - year_start.getTime()) / 86400000 + 1) / 7);
-    return `${tmp.getUTCFullYear()}-W${week}`;
   }
 }

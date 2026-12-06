@@ -53,6 +53,8 @@ export interface VehicleFilterOptions extends PaginationDto {
   exclude_vehicle_ids?: string[];
   dealership_ids?: string[];
   profile_ids?: string[];
+  /** Bucket de rotación del orden `featured` (lo calcula el service, ver featured-listing.utils). */
+  featured_rotation_bucket?: number;
 }
 
 export class VehicleFilter extends PaginationFilter implements Omit<VehicleFilterOptions, "page" | "limit" | "query" | "order_by" | "order_direction"> {
@@ -98,6 +100,7 @@ export class VehicleFilter extends PaginationFilter implements Omit<VehicleFilte
   exclude_vehicle_ids?: string[];
   dealership_ids?: string[];
   profile_ids?: string[];
+  featured_rotation_bucket?: number;
 
   constructor(options: VehicleFilterOptions) {
     const {

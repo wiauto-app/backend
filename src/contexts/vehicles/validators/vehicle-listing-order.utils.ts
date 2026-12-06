@@ -1,18 +1,21 @@
 import type { SelectQueryBuilder } from "typeorm";
 
 import type { VehicleEntity } from "../entities/vehicle.entity";
+import { get_featured_rotation_bucket } from "../utils/featured-listing.utils";
 
 export type PublicListingOrderBy =
   | "created_at"
   | "price"
   | "mileage"
-  | "views";
+  | "views"
+  | "featured";
 
 export const PUBLIC_LISTING_ORDER_BY_VALUES = [
   "created_at",
   "price",
   "mileage",
   "views",
+  "featured",
 ] as const satisfies readonly PublicListingOrderBy[];
 
 const PUBLIC_LISTING_ORDER_FIELDS = new Set<PublicListingOrderBy>(
@@ -51,11 +54,31 @@ export const apply_vehicle_created_at_listing_order = (
     .setParameter("featured_sort_now", featured_sort_now);
 };
 
+/**
+ * Orden del carrusel de destacados: `featured_boost_weight DESC NULLS LAST` y,
+ * en empates, rotación determinista por bucket horario (`md5(id || bucket)`).
+ * Ignora `order_direction`. El bucket debe coincidir con el de la cache key.
+ */
+export const apply_featured_listing_order = (
+  qb: SelectQueryBuilder<VehicleEntity>,
+  featured_rotation_bucket: number,
+): void => {
+  qb
+    .addSelect(
+      "md5(vehicle.id::text || :featured_rotation_bucket)",
+      "vehicle_featured_rotation_key",
+    )
+    .orderBy("vehicle.featured_boost_weight", "DESC", "NULLS LAST")
+    .addOrderBy("vehicle_featured_rotation_key", "ASC")
+    .setParameter("featured_rotation_bucket", String(featured_rotation_bucket));
+};
+
 export const apply_public_listing_order = (
   qb: SelectQueryBuilder<VehicleEntity>,
   order_by: string | undefined,
   order_direction: "ASC" | "DESC" | undefined,
   featured_sort_now: Date = new Date(),
+  featured_rotation_bucket: number = get_featured_rotation_bucket(featured_sort_now),
 ): void => {
   const field = resolve_public_listing_order_by(order_by);
   const direction = order_direction ?? "DESC";
@@ -71,6 +94,10 @@ export const apply_public_listing_order = (
     }
     case "views": {
       qb.orderBy("vehicle.views", direction);
+      break;
+    }
+    case "featured": {
+      apply_featured_listing_order(qb, featured_rotation_bucket);
       break;
     }
     default: {

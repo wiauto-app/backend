@@ -9,6 +9,7 @@ import {
 } from "@/src/contexts/vehicles/types/vehicle";
 import {
   OptionalPositiveInt,
+  OptionalQueryBoolean,
   OptionalQueryStringArray,
 } from "@/src/contexts/vehicles/validators/filter.validator";
 import {
@@ -16,7 +17,6 @@ import {
   type PublicListingOrderBy,
 } from "@/src/contexts/vehicles/validators/vehicle-listing-order.utils";
 import {
-  IsBoolean,
   IsEnum,
   IsIn,
   IsNumber,
@@ -62,8 +62,7 @@ export class FindAllVehiclesHttpDto extends PaginationHttpDto {
   @Min(0)
   until_price: number;
 
-  @IsOptional()
-  @IsBoolean()
+  @OptionalQueryBoolean()
   price_offer: boolean;
 
   @OptionalQueryStringArray()
@@ -93,9 +92,15 @@ export class FindAllVehiclesHttpDto extends PaginationHttpDto {
   @IsIn(Object.values(PUBLISHER_TYPE), { each: true })
   publisher_types: PublisherType[] = [];
 
-  @IsOptional()
-  @IsBoolean()
+  @OptionalQueryBoolean()
   is_seller_featured: boolean;
+
+  /**
+   * Alias de `is_seller_featured`; el controller lo resuelve con
+   * `resolve_featured_listing_alias` y lo elimina antes de usar el DTO.
+   */
+  @OptionalQueryBoolean()
+  is_featured?: boolean;
 
   @OptionalQueryStringArray()
   warranty_slugs: string[] = [];

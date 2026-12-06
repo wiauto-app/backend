@@ -12,7 +12,6 @@ import {
   PROACTIVE_ALERTS_JOB_DAILY,
   PROACTIVE_ALERTS_JOB_HOT_LEAD,
   PROACTIVE_ALERTS_JOB_VEHICLE_PUBLISHED,
-  PROACTIVE_ALERTS_JOB_WEEKLY,
   PROACTIVE_ALERTS_QUEUE,
   type ProactiveAlertsDailyJobData,
   type ProactiveAlertsHotLeadJobData,
@@ -44,18 +43,6 @@ export class ProactiveAlertsProcessor extends WorkerHost {
         .getRawMany<{ profile_id: string }>();
       for (const row of sellers) {
         await this.evaluator_service.runDailyBatchForProfile(row.profile_id);
-      }
-      return;
-    }
-
-    if (job.name === PROACTIVE_ALERTS_JOB_WEEKLY) {
-      const sellers = await this.vehicle_repository
-        .createQueryBuilder("vehicle")
-        .select("DISTINCT vehicle.profile_id", "profile_id")
-        .where("vehicle.status = :status", { status: STATUS_VEHICLE.ACTIVE })
-        .getRawMany<{ profile_id: string }>();
-      for (const row of sellers) {
-        await this.evaluator_service.runWeeklySummaryForProfile(row.profile_id);
       }
       return;
     }

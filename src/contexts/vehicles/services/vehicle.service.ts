@@ -42,6 +42,7 @@ import {
   VehicleListItem,
 } from "../types/vehicle-list-item";
 import { formatVehicleDisplayName } from "../utils/format-vehicle-display-name";
+import { get_featured_rotation_bucket } from "../utils/featured-listing.utils";
 import {
   canFeatureVehicle,
   canRenewVehicle,
@@ -278,11 +279,18 @@ export class VehicleService {
     find_all_vehicles_dto: FindAllVehiclesUseCaseDto,
     profile_id?: string,
     url?: string,
+    now: Date = new Date(),
   ): Promise<PaginatedResult<VehicleListItemDto>> {
+    // Bucket calculado una sola vez: el mismo valor va al SQL y a la cache key.
+    const featured_rotation_bucket =
+      find_all_vehicles_dto.order_by === "featured"
+        ? get_featured_rotation_bucket(now)
+        : undefined;
     const result = await this.findAllCached(
       find_all_vehicles_dto,
       profile_id,
       url,
+      featured_rotation_bucket,
     );
     return this.withFinancingSummaries(result);
   }
@@ -301,12 +309,19 @@ export class VehicleService {
     find_all_vehicles_dto: FindAllVehiclesUseCaseDto,
     profile_id?: string,
     url?: string,
+    featured_rotation_bucket?: number,
   ): Promise<PaginatedResult<VehicleListItemDto>> {
     if (!url) {
-      return this.loadVehicles(find_all_vehicles_dto, profile_id);
+      return this.loadVehicles(
+        find_all_vehicles_dto,
+        profile_id,
+        featured_rotation_bucket,
+      );
     }
 
-    const cache_key = `find-all-vehicles:${url}:${profile_id}`;
+    const bucket_suffix =
+      featured_rotation_bucket === undefined ? "" : `:b${featured_rotation_bucket}`;
+    const cache_key = `find-all-vehicles:${url}:${profile_id}${bucket_suffix}`;
     const cached_result =
       await this.cache_manager.get<PaginatedResult<VehicleListItemDto>>(cache_key);
     if (cached_result) {
@@ -318,7 +333,11 @@ export class VehicleService {
       return pendingResult;
     }
 
-    const loadPromise = this.loadVehicles(find_all_vehicles_dto, profile_id)
+    const loadPromise = this.loadVehicles(
+      find_all_vehicles_dto,
+      profile_id,
+      featured_rotation_bucket,
+    )
       .then(async (result) => {
         await this.cache_manager.set(cache_key, result, this.cache_ttl);
         return result;
@@ -332,6 +351,7 @@ export class VehicleService {
   private async loadVehicles(
     find_all_vehicles_dto: FindAllVehiclesUseCaseDto,
     profile_id?: string,
+    featured_rotation_bucket?: number,
   ): Promise<PaginatedResult<VehicleListItemDto>> {
     const exclude_vehicle_ids = [
       ...find_all_vehicles_dto.exclude_vehicle_ids,
@@ -352,6 +372,7 @@ export class VehicleService {
     const filter = new VehicleFilter({
       ...find_all_vehicles_dto,
       exclude_vehicle_ids,
+      featured_rotation_bucket,
     });
     const result = await this.vehicle_repository.findAll(filter);
 

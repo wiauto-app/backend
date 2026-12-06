@@ -44,6 +44,9 @@ const ORDER_LABELS: Record<
   "mileage:DESC": "mayor kilometraje",
   "views:DESC": "más vistos",
   "views:ASC": "menos vistos",
+  // `featured` ignora la dirección (boost + rotación).
+  "featured:DESC": "destacados",
+  "featured:ASC": "destacados",
 };
 
 const resolveOrderLabel = (

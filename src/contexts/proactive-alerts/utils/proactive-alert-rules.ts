@@ -1,41 +1,13 @@
 import { PRICE_VERDICT, LISTING_HEALTH_TIER, FEATURED_RECOMMENDATION } from "@/src/contexts/vehicles/types/vehicle-insights";
 import { LEAD_TIER } from "@/src/contexts/vehicles/types/lead-scoring";
 
-import { PROACTIVE_ALERT_TYPE, type ProactiveAlertType } from "../constants/proactive-alert-types";
+import type { ProactiveAlertType } from "../constants/proactive-alert-types";
 
 export interface ProactiveAlertPayload {
   title: string;
   body: string;
   data: Record<string, unknown>;
 }
-
-export interface StaleLowViewsInput {
-  days_published: number;
-  daily_views: number;
-  segment_daily_views: number;
-  suggested_price_drop_eur: number;
-  vehicle_id: string;
-}
-
-export const evaluateStaleLowViews = (
-  input: StaleLowViewsInput,
-): ProactiveAlertPayload | null => {
-  if (input.days_published < 21) {
-    return null;
-  }
-  if (input.daily_views >= input.segment_daily_views) {
-    return null;
-  }
-  const drop = Math.max(0, Math.round(input.suggested_price_drop_eur));
-  return {
-    title: "Pocas visitas en tu anuncio",
-    body: `Tu anuncio lleva ${input.days_published} días con pocas visitas; bajar ${drop} € te coloca en el 20 % más competitivo de tu segmento.`,
-    data: {
-      vehicle_id: input.vehicle_id,
-      suggested_price_drop_eur: drop,
-    },
-  };
-};
 
 export interface PriceAboveMarketInput {
   verdict: string;
@@ -137,46 +109,6 @@ export const evaluateLeadsPendingReply = (
   };
 };
 
-export interface ViewsNoLeadsInput {
-  vehicle_id: string;
-  views_trend: string;
-  leads_count_14d: number;
-}
-
-export const evaluateViewsNoLeads = (
-  input: ViewsNoLeadsInput,
-): ProactiveAlertPayload | null => {
-  if (input.leads_count_14d > 0) {
-    return null;
-  }
-  if (input.views_trend === "below") {
-    return null;
-  }
-  return {
-    title: "Visitas sin contactos",
-    body: "Tu anuncio recibe visitas pero no genera consultas. Revisa precio y fotos.",
-    data: { vehicle_id: input.vehicle_id },
-  };
-};
-
-export interface ViewsDropInput {
-  vehicle_id: string;
-  drop_percent: number;
-}
-
-export const evaluateViewsDrop = (
-  input: ViewsDropInput,
-): ProactiveAlertPayload | null => {
-  if (input.drop_percent < 40) {
-    return null;
-  }
-  return {
-    title: "Caída de visitas",
-    body: `Las visitas semanales han bajado un ${Math.round(input.drop_percent)} % respecto a la semana anterior.`,
-    data: { vehicle_id: input.vehicle_id },
-  };
-};
-
 export interface ListingHealthLowInput {
   vehicle_id: string;
   health_tier: string;
@@ -236,24 +168,6 @@ export const evaluateFeaturedExpiring = (
     data: { vehicle_id: input.vehicle_id },
   };
 };
-
-export interface WeeklySummaryInput {
-  views: number;
-  leads: number;
-  hot_leads: number;
-}
-
-export const evaluateWeeklySummary = (
-  input: WeeklySummaryInput,
-): ProactiveAlertPayload => ({
-  title: "Resumen semanal de tus anuncios",
-  body: `Esta semana: ${input.views} visitas, ${input.leads} contactos y ${input.hot_leads} muy interesados.`,
-  data: {
-    views: input.views,
-    leads: input.leads,
-    hot_leads: input.hot_leads,
-  },
-});
 
 export const isHotLeadTier = (tier: string): boolean => tier === LEAD_TIER.HOT;
 

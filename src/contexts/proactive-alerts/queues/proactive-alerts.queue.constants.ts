@@ -1,7 +1,9 @@
 export const PROACTIVE_ALERTS_QUEUE = "proactive-alerts";
 
 export const PROACTIVE_ALERTS_JOB_DAILY = "daily_batch";
-export const PROACTIVE_ALERTS_JOB_WEEKLY = "weekly_summary";
+/** Job semanal retirado (alerta weekly_summary). Se conserva para limpiar su repeatable en Redis. */
+export const PROACTIVE_ALERTS_LEGACY_JOB_WEEKLY = "weekly_summary";
+export const PROACTIVE_ALERTS_LEGACY_JOB_WEEKLY_PATTERN = "0 9 * * 1";
 export const PROACTIVE_ALERTS_JOB_HOT_LEAD = "hot_lead_check";
 export const PROACTIVE_ALERTS_JOB_VEHICLE_PUBLISHED = "vehicle_published";
 

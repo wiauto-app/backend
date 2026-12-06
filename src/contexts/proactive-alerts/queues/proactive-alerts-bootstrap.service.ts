@@ -4,7 +4,8 @@ import { Queue } from "bullmq";
 
 import {
   PROACTIVE_ALERTS_JOB_DAILY,
-  PROACTIVE_ALERTS_JOB_WEEKLY,
+  PROACTIVE_ALERTS_LEGACY_JOB_WEEKLY,
+  PROACTIVE_ALERTS_LEGACY_JOB_WEEKLY_PATTERN,
   PROACTIVE_ALERTS_QUEUE,
 } from "./proactive-alerts.queue.constants";
 
@@ -27,15 +28,10 @@ export class ProactiveAlertsBootstrapService implements OnModuleInit {
       },
     );
 
-    await this.queue.add(
-      PROACTIVE_ALERTS_JOB_WEEKLY,
-      {},
-      {
-        repeat: { pattern: "0 9 * * 1" },
-        jobId: PROACTIVE_ALERTS_JOB_WEEKLY,
-        removeOnComplete: true,
-        removeOnFail: 100,
-      },
+    await this.queue.removeRepeatable(
+      PROACTIVE_ALERTS_LEGACY_JOB_WEEKLY,
+      { pattern: PROACTIVE_ALERTS_LEGACY_JOB_WEEKLY_PATTERN },
+      PROACTIVE_ALERTS_LEGACY_JOB_WEEKLY,
     );
   }
 }

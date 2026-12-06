@@ -311,19 +311,6 @@ export class TypeOrmLeadRepository {
       .getCount();
   }
 
-  async countLeadsForVehicleSinceDays(
-    vehicle_id: string,
-    days: number,
-  ): Promise<number> {
-    const since = new Date();
-    since.setDate(since.getDate() - days);
-    return this.lead_repository
-      .createQueryBuilder("lead")
-      .where("lead.vehicle_id = :vehicle_id", { vehicle_id })
-      .andWhere("lead.created_at >= :since", { since })
-      .getCount();
-  }
-
   async countPendingReplyLeads(
     seller_profile_id: string,
     min_hours: number,
@@ -373,43 +360,6 @@ export class TypeOrmLeadRepository {
       return 0;
     }
     return (Date.now() - lead.created_at.getTime()) / (60 * 60 * 1000);
-  }
-
-  async summarizeWeeklyEngagement(seller_profile_id: string): Promise<{
-    views: number;
-    leads: number;
-    hot_leads: number;
-  }> {
-    const since = new Date();
-    since.setDate(since.getDate() - 7);
-    const leads = await this.lead_repository
-      .createQueryBuilder("lead")
-      .where("lead.seller_profile_id = :seller_profile_id", { seller_profile_id })
-      .andWhere("lead.created_at >= :since", { since })
-      .getCount();
-    const hot_leads = await this.lead_repository
-      .createQueryBuilder("lead")
-      .where("lead.seller_profile_id = :seller_profile_id", { seller_profile_id })
-      .andWhere("lead.created_at >= :since", { since })
-      .andWhere("lead.tier = :tier", { tier: LEAD_TIER.HOT })
-      .getCount();
-
-    const views_rows = await this.lead_repository.manager.query<{ count: string }[]>(
-      `
-      SELECT COUNT(*)::text AS count
-      FROM vehicle_views v
-      INNER JOIN vehicles veh ON veh.id = v.vehicle_id
-      WHERE veh.profile_id = $1
-        AND v.created_at >= $2
-      `,
-      [seller_profile_id, since],
-    );
-
-    return {
-      views: Number(views_rows[0]?.count ?? 0),
-      leads,
-      hot_leads,
-    };
   }
 
   private mapRawToListItem(

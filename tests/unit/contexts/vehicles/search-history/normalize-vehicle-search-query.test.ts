@@ -47,8 +47,24 @@ describe("normalizeVehicleSearchQuery", () => {
 
   it("conserva booleanos false porque cambian el filtro", () => {
     expect(
-      normalizeVehicleSearchQuery({ is_seller_featured: false }),
-    ).toEqual({ is_seller_featured: false });
+      normalizeVehicleSearchQuery({ price_offer: false }),
+    ).toEqual({ price_offer: false });
+  });
+
+  it("descarta is_seller_featured=false (grid del listado dividido)", () => {
+    const with_grid_flag = normalizeVehicleSearchQuery({
+      is_seller_featured: false,
+      makes_slugs: ["dacia"],
+    });
+    const without_flag = normalizeVehicleSearchQuery({ makes_slugs: ["dacia"] });
+
+    expect(with_grid_flag).toEqual({ makes_slugs: ["dacia"] });
+    expect(hashVehicleSearchQuery(with_grid_flag)).toBe(
+      hashVehicleSearchQuery(without_flag),
+    );
+    expect(
+      normalizeVehicleSearchQuery({ is_seller_featured: true }),
+    ).toEqual({ is_seller_featured: true });
   });
 
   it("solo guarda lat/lng con radio y redondea coordenadas", () => {

@@ -1,6 +1,7 @@
 import { applyDecorators } from "@nestjs/common";
 import { Transform } from "class-transformer";
 import {
+  IsBoolean,
   IsOptional,
   ValidationArguments,
   ValidationOptions,
@@ -137,5 +138,22 @@ export function OptionalPositiveInt() {
     IsOptional(),
     Transform(({ value }) => normalize_optional_number(value)),
     IsPositiveInteger(),
+  );
+}
+
+/**
+ * Booleano opcional de query: `'true'|'1'` → true, `'false'|'0'` → false,
+ * vacío → `undefined`; cualquier otro valor llega tal cual y `IsBoolean` da 400.
+ *
+ * Lee el valor crudo de `obj[key]`: con `enableImplicitConversion` el `value`
+ * ya llega como `Boolean('false') === true`.
+ */
+export function OptionalQueryBoolean() {
+  return applyDecorators(
+    IsOptional(),
+    Transform(({ obj, key }) =>
+      normalize_optional_boolean((obj as Record<string, unknown>)[key]),
+    ),
+    IsBoolean(),
   );
 }
