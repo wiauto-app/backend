@@ -111,9 +111,11 @@ const createService = (
 
   const reminder_query = {
     innerJoinAndSelect: vi.fn().mockReturnThis(),
+    leftJoinAndSelect: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
     andWhere: vi.fn().mockReturnThis(),
     orderBy: vi.fn().mockReturnThis(),
+    addOrderBy: vi.fn().mockReturnThis(),
     limit: vi.fn().mockReturnThis(),
     getMany: vi.fn().mockResolvedValue([]),
   };
@@ -319,7 +321,7 @@ describe("PlanAccessGrantsService.processExpiryReminders", () => {
     plan_id: particular_plan_id,
     notify_days_before: 5,
     expires_at: new Date("2026-12-03T10:00:00Z"),
-    plan: { name: "Particular" },
+    plan: { name: "Particular", prices: [], features: [] },
   });
 
   it("envía email + notificación y marca expiry_reminder_sent_at", async () => {
@@ -343,6 +345,7 @@ describe("PlanAccessGrantsService.processExpiryReminders", () => {
       plan_name: "Particular",
       expires_at_label: "3 de diciembre de 2026",
       days_left: 4,
+      offer: null,
     });
     expect(notification_channel_dispatcher.notify).toHaveBeenCalledWith(
       expect.objectContaining({

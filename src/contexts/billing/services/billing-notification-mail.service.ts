@@ -3,6 +3,7 @@ import { getFrontendUrl, getVehicleEditUrl } from "@/src/common/frontend-routes"
 import { OutboundMailEnqueueService } from "@/src/contexts/shared/mail/outbound-mail-enqueue.service";
 import { TypeOrmBillingProfileRepository } from "@/src/contexts/billing/repositories/typeorm.billing-support-repositories";
 import { StripeClient } from "../clients/stripe.client";
+import type { PlanGrantExpiringOffer } from "@/src/contexts/shared/mail/mail-template.renderer";
 
 @Injectable()
 export class BillingNotificationMailService {
@@ -49,6 +50,7 @@ export class BillingNotificationMailService {
     plan_name: string;
     expires_at_label: string;
     days_left: number;
+    offer: PlanGrantExpiringOffer | null;
   }): Promise<void> {
     const profile = await this.billing_profile_repository.findById(
       payload.profile_id,
@@ -65,6 +67,7 @@ export class BillingNotificationMailService {
         expires_at_label: payload.expires_at_label,
         days_left: payload.days_left,
         cta_url: getFrontendUrl("PLANS"),
+        offer: payload.offer,
       },
       `plan-grant-expiring-${payload.grant_id}`,
     );

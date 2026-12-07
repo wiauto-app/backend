@@ -1,3 +1,5 @@
+import type { PlanGrantExpiringOffer } from "../mail-template.renderer";
+
 export const OUTBOUND_MAIL_QUEUE = "outbound-mail";
 
 export const OUTBOUND_MAIL_JOB_DEALERSHIP_INVITATION = "dealership_invitation";
@@ -151,6 +153,8 @@ export interface OutboundMailPlanGrantExpiringJobData {
   expires_at_label: string;
   days_left: number;
   cta_url: string;
+  /** Oferta para activar el plan; null si el plan no tiene precio mensual activo. */
+  offer: PlanGrantExpiringOffer | null;
 }
 
 export const OUTBOUND_MAIL_JOB_CHECKOUT_ABANDONED = "checkout_abandoned";

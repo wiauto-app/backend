@@ -3,7 +3,10 @@ import { MailerService } from "@nestjs-modules/mailer";
 
 import { envs } from "@/src/common/envs";
 import { getFrontendUrl } from "@/src/common/frontend-routes";
-import { MailTemplateRenderer } from "./mail-template.renderer";
+import {
+  MailTemplateRenderer,
+  type PlanGrantExpiringOffer,
+} from "./mail-template.renderer";
 
 @Injectable()
 export class MailService {
@@ -519,6 +522,7 @@ export class MailService {
     expires_at_label: string;
     days_left: number;
     cta_url: string;
+    offer: PlanGrantExpiringOffer | null;
   }): Promise<void> {
     const html = this.mail_template_renderer.renderPlanGrantExpiring(payload);
 

@@ -16,7 +16,9 @@ import { AdminDealershipMinimalInput } from "@/src/contexts/dealership/dto/admin
 import { PlanAccessGrantEntity } from "../entities/plan-access-grant.entity";
 import { SubscriptionEntity } from "../entities/subscription.entity";
 import { SubscriptionPlanEntity } from "../entities/subscription-plan.entity";
-import { PLAN_AUDIENCE, SUBSCRIPTION_STATUS } from "../types/billing.enums";
+import { PLAN_AUDIENCE, PRICE_INTERVAL, SUBSCRIPTION_STATUS } from "../types/billing.enums";
+import { getFrontendPath } from "@/src/common/frontend-routes";
+import type { PlanGrantExpiringOffer } from "@/src/contexts/shared/mail/mail-template.renderer";
 import { PlanVersionsService } from "./plan-versions.service";
 import { VehiclePublisherSyncService } from "@/src/contexts/vehicles/services/vehicle-publisher-sync.service";
 import { NotificationChannelDispatcher } from "@/src/contexts/alerts/services/notification-channel-dispatcher.service";
@@ -277,6 +279,18 @@ export class PlanAccessGrantsService {
       const query = this.grant_repository
         .createQueryBuilder("pag")
         .innerJoinAndSelect("pag.plan", "plan")
+        .leftJoinAndSelect(
+          "plan.prices",
+          "price",
+          "price.is_active = :price_active AND price.interval = :price_interval",
+          { price_active: true, price_interval: PRICE_INTERVAL.MONTH },
+        )
+        .leftJoinAndSelect(
+          "plan.features",
+          "feature",
+          "feature.included = :feature_included",
+          { feature_included: true },
+        )
         .where("pag.revoked_at IS NULL")
         .andWhere("pag.expired_processed_at IS NULL")
         .andWhere("pag.expiry_reminder_sent_at IS NULL")
@@ -287,6 +301,7 @@ export class PlanAccessGrantsService {
           { now },
         )
         .orderBy("pag.id", "ASC")
+        .addOrderBy("feature.sort_order", "ASC")
         .limit(EXPIRY_REMINDERS_BATCH_SIZE);
       if (cursor) {
         query.andWhere("pag.id > :cursor", { cursor });
@@ -341,6 +356,7 @@ export class PlanAccessGrantsService {
       plan_name,
       expires_at_label,
       days_left,
+      offer: this.buildExpiryOffer(grant.plan),
     });
 
     // El email dedicado ya se encola arriba: el dispatcher solo entrega in-app/push.
@@ -356,6 +372,32 @@ export class PlanAccessGrantsService {
       },
       exclude_channels: ["email"],
     });
+  }
+
+  /**
+   * Oferta del email de vencimiento: precio mensual activo del plan y sus
+   * features incluidas. Sin precio mensual no hay oferta (email con enlace simple).
+   */
+  private buildExpiryOffer(
+    plan: SubscriptionPlanEntity,
+  ): PlanGrantExpiringOffer | null {
+    const price = plan.prices.at(0);
+    if (!price) {
+      return null;
+    }
+    const price_label = new Intl.NumberFormat("es-ES", {
+      style: "currency",
+      currency: price.currency.toUpperCase(),
+    }).format(price.amount_cents / 100);
+
+    return {
+      price_label,
+      interval_label: "/mes",
+      features: plan.features.map((feature) => feature.label),
+      checkout_url: getFrontendPath(
+        `/billing-plan?plan_price_id=${encodeURIComponent(price.id)}`,
+      ),
+    };
   }
 
   /**

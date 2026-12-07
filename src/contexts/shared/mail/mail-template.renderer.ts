@@ -52,6 +52,15 @@ export interface AlertMatchRenderPayload {
   vehicle_location_label: string;
 }
 
+export interface PlanGrantExpiringOffer {
+  /** Precio ya formateado, p. ej. "179,90 €". */
+  price_label: string;
+  /** Periodo, p. ej. "/mes". */
+  interval_label: string;
+  features: string[];
+  checkout_url: string;
+}
+
 @Injectable()
 export class MailTemplateRenderer {
   private readonly logger = new Logger(MailTemplateRenderer.name);
@@ -938,39 +947,77 @@ export class MailTemplateRenderer {
     expires_at_label: string;
     days_left: number;
     cta_url: string;
+    offer: PlanGrantExpiringOffer | null;
   }): string {
+    const font = "font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;";
     const trimmed_name = payload.name?.trim() ?? "";
     const greeting = trimmed_name
       ? `Hola ${this.escapeHtml(trimmed_name)},`
       : "Hola,";
-    const escaped_plan = this.escapeHtml(payload.plan_name);
     const escaped_date = this.escapeHtml(payload.expires_at_label);
     const days_label =
       payload.days_left <= 1
         ? "menos de 1 día"
         : `${payload.days_left} días`;
 
-    const body = `<p style="margin:0 0 16px;font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#374151;">
+    const offer_html = payload.offer
+      ? this.renderPlanGrantOfferCard(payload.plan_name, payload.offer)
+      : "";
+
+    const body = `<p style="margin:0 0 16px;${font}font-size:15px;line-height:1.6;color:#374151;">
         ${greeting}
       </p>
-      <p style="margin:0 0 24px;font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#374151;">
-        Tu plan <strong style="color:#111827;">${escaped_plan}</strong> vence el
+      <p style="margin:0 0 16px;${font}font-size:15px;line-height:1.6;color:#374151;">
+        Tu periodo de prueba gratuito finaliza el
         <strong style="color:#111827;">${escaped_date}</strong> (quedan ${days_label}).
       </p>
-      <p style="margin:0;font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#374151;">
-        Para seguir disfrutando de sus ventajas sin interrupciones, renueva tu plan o
-        ponte en contacto con nuestro equipo antes de esa fecha.
-      </p>`;
+      <p style="margin:0 0 24px;${font}font-size:15px;line-height:1.6;color:#374151;">
+        ${
+          payload.offer
+            ? "Activa tu plan para seguir anunciando tus vehículos sin interrupciones."
+            : "Para seguir disfrutando de sus ventajas sin interrupciones, renueva tu plan o ponte en contacto con nuestro equipo antes de esa fecha."
+        }
+      </p>
+      ${offer_html}`;
 
     return this.renderBase({
-      preheader: `Tu plan ${payload.plan_name} vence el ${payload.expires_at_label}.`,
-      title: "Tu plan vence pronto",
+      preheader: payload.offer
+        ? `Tu prueba gratuita finaliza el ${payload.expires_at_label}. Activa tu plan ${payload.plan_name}.`
+        : `Tu plan ${payload.plan_name} vence el ${payload.expires_at_label}.`,
+      title: payload.offer ? "Tu prueba gratuita termina pronto" : "Tu plan vence pronto",
       body,
-      cta_label: "Ver planes",
-      cta_href: payload.cta_url,
-      footer_note:
-        "Si ya has gestionado la renovación con nuestro equipo, ignora este mensaje.",
+      cta_label: payload.offer ? "Activar mi plan" : "Ver planes",
+      cta_href: payload.offer?.checkout_url ?? payload.cta_url,
+      footer_note: payload.offer
+        ? "Pago seguro a través de Stripe. Si ya has gestionado la activación con nuestro equipo, ignora este mensaje."
+        : "Si ya has gestionado la renovación con nuestro equipo, ignora este mensaje.",
     });
+  }
+
+  private renderPlanGrantOfferCard(
+    plan_name: string,
+    offer: PlanGrantExpiringOffer,
+  ): string {
+    const font = "font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;";
+    const features_html = offer.features
+      .map(
+        (feature) =>
+          `<tr><td style="padding:6px 0;${font}font-size:14px;line-height:1.5;color:#374151;">&#10003;&nbsp;&nbsp;${this.escapeHtml(feature)}</td></tr>`,
+      )
+      .join("");
+
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;border:1px solid #e5e7eb;border-radius:12px;">
+        <tr>
+          <td style="padding:24px;text-align:center;">
+            <p style="margin:0 0 8px;${font}font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#2563eb;">Tu plan personalizado</p>
+            <p style="margin:0 0 12px;${font}font-size:22px;font-weight:700;color:#111827;">${this.escapeHtml(plan_name)}</p>
+            <p style="margin:0 0 20px;${font}font-size:30px;font-weight:700;color:#2563eb;">${this.escapeHtml(offer.price_label)} <span style="font-size:15px;font-weight:400;color:#6b7280;">${this.escapeHtml(offer.interval_label)}</span></p>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="text-align:left;">
+              ${features_html}
+            </table>
+          </td>
+        </tr>
+      </table>`;
   }
 
   renderSubscriptionEnded(payload: { plan_name: string }): string {
