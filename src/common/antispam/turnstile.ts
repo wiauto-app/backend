@@ -24,7 +24,16 @@ interface TurnstileSiteverifyResponse {
 export const isTurnstileVerificationEnabled = (): boolean =>
   Boolean(envs.TURNSTILE_SECRET_KEY.trim());
 
-const readTurnstileToken = (body: unknown): string | null => {
+/**
+ * `request.user` solo existe si un guard JWT previo validó el token. El orden
+ * importa: `@UseGuards(OptionalJwtGuard, TurnstileGuard)`.
+ */
+const isAuthenticatedRequest = (request: Request): boolean => {
+  const user: unknown = (request as Request & { user?: unknown }).user;
+  return typeof user === "object" && user !== null;
+};
+
+const readTurnstileToken =(body: unknown): string | null => {
   if (typeof body !== "object" || body === null) {
     return null;
   }
@@ -84,6 +93,14 @@ export class TurnstileGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<Request>();
+
+    // Usuario autenticado (JWT válido vía OptionalJwtGuard/JwtGuard previo):
+    // ya pasó registro, así que no exigimos Turnstile. Clave para la app móvil,
+    // que no tiene widget. Throttle y honeypot siguen aplicando.
+    if (isAuthenticatedRequest(request)) {
+      return true;
+    }
+
     const body: unknown = request.body;
 
     if (isHoneypotBodyFilled(body)) {
