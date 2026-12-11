@@ -11,6 +11,9 @@ import { DealershipTeamController } from "./api/v1/dealership-team/dealership-te
 import { CreateDealershipController } from "./api/v1/create-dealership/create-dealership.controller";
 import { CreateMyDealershipController } from "./api/v1/create-my-dealership/create-my-dealership.controller";
 import { FindAllDealershipsController } from "./api/v1/find-all-dealerships/find-all-dealerships.controller";
+import { AdminDealershipsController } from "./api/v1-admin/dealerships/admin-dealerships.controller";
+import { DealershipAdminService } from "./services/dealership-admin.service";
+import { TypeOrmDealershipAdminRepository } from "./repositories/typeorm.dealership-admin-repository";
 import { FindDealershipController } from "./api/v1/find-one-dealership/find-one-dealership.controller";
 import { FindDealershipBySlugController } from "./api/v1/find-one-dealership-by-slug/find-one-dealership-by-slug.controller";
 import { RemoveDealershipController } from "./api/v1/remove-dealership/remove-dealership.controller";
@@ -43,9 +46,12 @@ import { VehiclePublisherSyncModule } from "@/src/contexts/vehicles/vehicle-publ
     DealershipTeamController,
     UpdateDealershipController,
     UpdateDealershipSchedulesController,
-    RemoveDealershipController],
+    RemoveDealershipController,
+    AdminDealershipsController],
   providers: [
     DealershipService,
+    DealershipAdminService,
+    TypeOrmDealershipAdminRepository,
     DealershipScheduleService,
     RecalculateDealershipRatingService,
     TypeOrmDealershipRepository
