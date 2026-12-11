@@ -530,6 +530,8 @@ export class MailService {
     try {
       await this.mailerService.sendMail({
         to: payload.to,
+        // Copia oculta a admins (job y envío manual pasan por aquí).
+        bcc: envs.ADMIN_ALERTS_EMAILS.length > 0 ? envs.ADMIN_ALERTS_EMAILS : undefined,
         subject: payload.is_expired
           ? `Tu plan ${payload.plan_name} venció el ${payload.expires_at_label}`
           : `Tu plan ${payload.plan_name} vence el ${payload.expires_at_label}`,
