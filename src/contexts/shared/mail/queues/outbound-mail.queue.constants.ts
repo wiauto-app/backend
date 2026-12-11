@@ -152,6 +152,8 @@ export interface OutboundMailPlanGrantExpiringJobData {
   plan_name: string;
   expires_at_label: string;
   days_left: number;
+  /** true si el plan ya venció: el email cambia el texto a "venció". */
+  is_expired: boolean;
   cta_url: string;
   /** Oferta para activar el plan; null si el plan no tiene precio mensual activo. */
   offer: PlanGrantExpiringOffer | null;

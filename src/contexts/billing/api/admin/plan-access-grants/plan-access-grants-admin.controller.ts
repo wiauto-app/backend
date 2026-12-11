@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Post,
   Put,
 } from "@nestjs/common";
 
@@ -42,6 +43,15 @@ export class PlanAccessGrantsAdminController {
       dealership: body.dealership,
       granted_by_user_id: admin_user_id,
     });
+  }
+
+  /** Reenvía el aviso de vencimiento (manual). Puede repetirse. */
+  @Post("profiles/:profileId/expiry-reminder")
+  @HttpCode(200)
+  sendExpiryReminder(
+    @Param("profileId", ParseUUIDPipe) profile_id: string,
+  ) {
+    return this.grants_service.sendManualExpiryReminder(profile_id);
   }
 
   @Delete("profiles/:profileId")

@@ -50,7 +50,9 @@ export class BillingNotificationMailService {
     plan_name: string;
     expires_at_label: string;
     days_left: number;
+    is_expired: boolean;
     offer: PlanGrantExpiringOffer | null;
+    job_key: string;
   }): Promise<void> {
     const profile = await this.billing_profile_repository.findById(
       payload.profile_id,
@@ -66,10 +68,11 @@ export class BillingNotificationMailService {
         plan_name: payload.plan_name,
         expires_at_label: payload.expires_at_label,
         days_left: payload.days_left,
+        is_expired: payload.is_expired,
         cta_url: getFrontendUrl("PLANS"),
         offer: payload.offer,
       },
-      `plan-grant-expiring-${payload.grant_id}`,
+      payload.job_key,
     );
   }
 

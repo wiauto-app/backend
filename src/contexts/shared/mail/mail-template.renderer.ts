@@ -61,6 +61,16 @@ export interface PlanGrantExpiringOffer {
   checkout_url: string;
 }
 
+const plan_grant_expiring_title = (payload: {
+  is_expired: boolean;
+  offer: PlanGrantExpiringOffer | null;
+}): string => {
+  if (payload.is_expired) {
+    return "Tu prueba gratuita ha finalizado";
+  }
+  return payload.offer ? "Tu prueba gratuita termina pronto" : "Tu plan vence pronto";
+};
+
 @Injectable()
 export class MailTemplateRenderer {
   private readonly logger = new Logger(MailTemplateRenderer.name);
@@ -946,6 +956,7 @@ export class MailTemplateRenderer {
     plan_name: string;
     expires_at_label: string;
     days_left: number;
+    is_expired: boolean;
     cta_url: string;
     offer: PlanGrantExpiringOffer | null;
   }): string {
@@ -959,6 +970,9 @@ export class MailTemplateRenderer {
       payload.days_left <= 1
         ? "menos de 1 día"
         : `${payload.days_left} días`;
+    const date_sentence = payload.is_expired
+      ? `Tu periodo de prueba gratuito finalizó el <strong style="color:#111827;">${escaped_date}</strong>.`
+      : `Tu periodo de prueba gratuito finaliza el <strong style="color:#111827;">${escaped_date}</strong> (quedan ${days_label}).`;
 
     const offer_html = payload.offer
       ? this.renderPlanGrantOfferCard(payload.plan_name, payload.offer)
@@ -968,8 +982,7 @@ export class MailTemplateRenderer {
         ${greeting}
       </p>
       <p style="margin:0 0 16px;${font}font-size:15px;line-height:1.6;color:#374151;">
-        Tu periodo de prueba gratuito finaliza el
-        <strong style="color:#111827;">${escaped_date}</strong> (quedan ${days_label}).
+        ${date_sentence}
       </p>
       <p style="margin:0 0 24px;${font}font-size:15px;line-height:1.6;color:#374151;">
         ${
@@ -984,7 +997,7 @@ export class MailTemplateRenderer {
       preheader: payload.offer
         ? `Tu prueba gratuita finaliza el ${payload.expires_at_label}. Activa tu plan ${payload.plan_name}.`
         : `Tu plan ${payload.plan_name} vence el ${payload.expires_at_label}.`,
-      title: payload.offer ? "Tu prueba gratuita termina pronto" : "Tu plan vence pronto",
+      title: plan_grant_expiring_title(payload),
       body,
       cta_label: payload.offer ? "Activar mi plan" : "Ver planes",
       cta_href: payload.offer?.checkout_url ?? payload.cta_url,

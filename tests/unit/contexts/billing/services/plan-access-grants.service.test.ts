@@ -345,7 +345,9 @@ describe("PlanAccessGrantsService.processExpiryReminders", () => {
       plan_name: "Particular",
       expires_at_label: "3 de diciembre de 2026",
       days_left: 4,
+      is_expired: false,
       offer: null,
+      job_key: "plan-grant-expiring-g-1",
     });
     expect(notification_channel_dispatcher.notify).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -473,3 +475,78 @@ describe("PlanAccessGrantsService.processExpiredGrants", () => {
     expect(grant_repository.update).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("PlanAccessGrantsService.sendManualExpiryReminder", () => {
+  const now = new Date("2026-11-30T08:00:00Z");
+  const manual_grant = (expires_at: Date | null) => ({
+    id: "g-m",
+    profile_id,
+    plan_id: particular_plan_id,
+    expires_at,
+    plan: {
+      name: "Particular",
+      prices: [],
+      features: [],
+    },
+  });
+
+  it("envía el aviso sin marcar expiry_reminder_sent_at y con job_key único", async () => {
+    const { service, grant_repository, billing_notification_mail_service } =
+      createService();
+    grant_repository.findOne.mockResolvedValueOnce(
+      manual_grant(new Date("2026-12-03T10:00:00Z")),
+    );
+
+    const result = await service.sendManualExpiryReminder(profile_id, now);
+
+    expect(result).toEqual({ grant_id: "g-m" });
+    expect(
+      billing_notification_mail_service.enqueuePlanGrantExpiring,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        grant_id: "g-m",
+        days_left: 4,
+        is_expired: false,
+        job_key: `plan-grant-expiring-g-m-manual-${now.getTime()}`,
+      }),
+    );
+    expect(grant_repository.update).not.toHaveBeenCalled();
+  });
+
+  it("marca is_expired cuando el plan ya venció", async () => {
+    const { service, grant_repository, billing_notification_mail_service } =
+      createService();
+    grant_repository.findOne.mockResolvedValueOnce(
+      manual_grant(new Date("2026-11-29T10:00:00Z")),
+    );
+
+    await service.sendManualExpiryReminder(profile_id, now);
+
+    expect(
+      billing_notification_mail_service.enqueuePlanGrantExpiring,
+    ).toHaveBeenCalledWith(expect.objectContaining({ is_expired: true }));
+  });
+
+  it("rechaza si el usuario tiene suscripción de pago", async () => {
+    const { service, billing_notification_mail_service } = createService({
+      has_paid_subscription: true,
+    });
+
+    await expect(
+      service.sendManualExpiryReminder(profile_id, now),
+    ).rejects.toThrow(/suscripción de pago/);
+    expect(
+      billing_notification_mail_service.enqueuePlanGrantExpiring,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("rechaza si no hay plan asignado", async () => {
+    const { service, grant_repository } = createService();
+    grant_repository.findOne.mockResolvedValueOnce(null);
+
+    await expect(
+      service.sendManualExpiryReminder(profile_id, now),
+    ).rejects.toThrow(/no tiene un plan asignado/);
+  });
+});
+

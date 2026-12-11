@@ -313,7 +313,7 @@ export class PlanAccessGrantsService {
 
       for (const grant of pending) {
         try {
-          await this.sendExpiryReminder(grant, now);
+          await this.sendExpiryReminder(grant, now, `plan-grant-expiring-${grant.id}`);
           await this.grant_repository.update(grant.id, {
             expiry_reminder_sent_at: now,
           });
@@ -333,20 +333,62 @@ export class PlanAccessGrantsService {
     }
   }
 
+  /**
+   * Aviso manual (botón del admin). Misma notificación que el job, pero no
+   * toca `expiry_reminder_sent_at`: se puede reenviar tantas veces como se quiera
+   * y no bloquea el aviso automático. Solo para grants sin suscripción de pago.
+   */
+  async sendManualExpiryReminder(
+    profile_id: string,
+    now = new Date(),
+  ): Promise<{ grant_id: string }> {
+    await this.ensureProfile(profile_id);
+
+    const has_paid_subscription = await this.subscription_repository.exists({
+      where: { profile_id, status: In(PAID_SUBSCRIPTION_STATUSES) },
+    });
+    if (has_paid_subscription) {
+      throw new ConflictException(
+        "El usuario tiene una suscripción de pago: el aviso de vencimiento solo aplica a planes asignados",
+      );
+    }
+
+    const grant = await this.grant_repository.findOne({
+      where: { profile_id, revoked_at: IsNull() },
+      relations: { plan: { prices: true, features: true } },
+      order: { created_at: "DESC" },
+    });
+    if (!grant) {
+      throw new NotFoundException("El usuario no tiene un plan asignado");
+    }
+    if (!grant.expires_at) {
+      throw new BadRequestException("El plan asignado no tiene fecha de vencimiento");
+    }
+
+    await this.sendExpiryReminder(
+      grant,
+      now,
+      `plan-grant-expiring-${grant.id}-manual-${now.getTime()}`,
+    );
+    return { grant_id: grant.id };
+  }
+
   private async sendExpiryReminder(
     grant: PlanAccessGrantEntity,
     now: Date,
+    job_key: string,
   ): Promise<void> {
     if (!grant.expires_at) {
       return;
     }
+    const is_expired = grant.expires_at.getTime() <= now.getTime();
     const plan_name = grant.plan.name;
     const expires_at_label = grant.expires_at.toLocaleDateString("es-ES", {
       dateStyle: "long",
       timeZone: MADRID_TIME_ZONE,
     });
     const days_left = Math.max(
-      1,
+      0,
       Math.ceil((grant.expires_at.getTime() - now.getTime()) / ONE_DAY_MS),
     );
 
@@ -356,7 +398,9 @@ export class PlanAccessGrantsService {
       plan_name,
       expires_at_label,
       days_left,
+      is_expired,
       offer: this.buildExpiryOffer(grant.plan),
+      job_key,
     });
 
     // El email dedicado ya se encola arriba: el dispatcher solo entrega in-app/push.
@@ -381,7 +425,9 @@ export class PlanAccessGrantsService {
   private buildExpiryOffer(
     plan: SubscriptionPlanEntity,
   ): PlanGrantExpiringOffer | null {
-    const price = plan.prices.at(0);
+    const price = plan.prices.find(
+      (item) => item.is_active && item.interval === PRICE_INTERVAL.MONTH,
+    );
     if (!price) {
       return null;
     }
@@ -393,7 +439,10 @@ export class PlanAccessGrantsService {
     return {
       price_label,
       interval_label: "/mes",
-      features: plan.features.map((feature) => feature.label),
+      features: plan.features
+        .filter((feature) => feature.included)
+        .toSorted((a, b) => a.sort_order - b.sort_order)
+        .map((feature) => feature.label),
       checkout_url: getFrontendPath(
         `/billing-plan?plan_price_id=${encodeURIComponent(price.id)}`,
       ),

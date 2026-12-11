@@ -521,6 +521,7 @@ export class MailService {
     plan_name: string;
     expires_at_label: string;
     days_left: number;
+    is_expired: boolean;
     cta_url: string;
     offer: PlanGrantExpiringOffer | null;
   }): Promise<void> {
@@ -529,7 +530,9 @@ export class MailService {
     try {
       await this.mailerService.sendMail({
         to: payload.to,
-        subject: `Tu plan ${payload.plan_name} vence el ${payload.expires_at_label}`,
+        subject: payload.is_expired
+          ? `Tu plan ${payload.plan_name} venció el ${payload.expires_at_label}`
+          : `Tu plan ${payload.plan_name} vence el ${payload.expires_at_label}`,
         html,
       });
     } catch (error) {
