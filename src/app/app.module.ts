@@ -167,6 +167,13 @@ import { CatalogReadCacheModule } from "../contexts/shared/cache/catalog-read-ca
           limit: envs.NEWSLETTER_SUBSCRIBE_THROTTLE_LIMIT,
           skipIf: skipUnlessOptedIn(THROTTLER_NAME.NEWSLETTER_SUBSCRIBE),
         },
+        {
+          // Vista previa de dirección (Google Geocoding); opt-in con @OptInThrottle
+          name: THROTTLER_NAME.REVERSE_GEOCODE,
+          ttl: envs.REVERSE_GEOCODE_THROTTLE_TTL_MS,
+          limit: envs.REVERSE_GEOCODE_THROTTLE_LIMIT,
+          skipIf: skipUnlessOptedIn(THROTTLER_NAME.REVERSE_GEOCODE),
+        },
       ],
     }),
     CacheModule.registerAsync({

@@ -3,6 +3,11 @@ import { uuidv4 } from "@/src/contexts/shared/uuid-generator/uuid-generator";
 import { FREE_PLAN_QUOTAS } from "@/src/contexts/billing/types/plan-quotas";
 import { CreateDealershipPayload } from "../types/create-dealership.payload";
 import { UpdateDealershipPayload } from "../types/update-dealership.payload";
+import { toDealershipAddressDetailsResponse } from "../utils/format-dealership-address";
+import type {
+  DealershipAddressDetails,
+  DealershipAddressDetailsResponse,
+} from "./dealership-address-details";
 
 export interface PrimitiveDealership {
   id: string;
@@ -16,6 +21,8 @@ export interface PrimitiveDealership {
   phone_code: string;
   phone: string;
   address: string;
+  /** `null` cuando las 8 columnas están vacías. */
+  address_details: DealershipAddressDetails | null;
   lat?: number;
   lng?: number;
   is_featured: boolean;
@@ -26,6 +33,11 @@ export interface PrimitiveDealership {
   allow_videos: boolean;
   created_at: Date;
   updated_at: Date;
+}
+
+/** Forma de respuesta: `address_details` con `formatted_lines`. */
+export interface DealershipView extends Omit<PrimitiveDealership, "address_details"> {
+  address_details: DealershipAddressDetailsResponse | null;
 }
 
 export class Dealership {
@@ -45,6 +57,7 @@ export class Dealership {
       phone_code: payload.phone_code,
       phone: payload.phone,
       address: payload.address,
+      address_details: payload.address_details ?? null,
       lat: payload.lat,
       lng: payload.lng,
       is_featured: false,
@@ -62,6 +75,11 @@ export class Dealership {
     return new Dealership({
       ...this.primitive_dealership,
       ...payload,
+      // Sin la clave (o con `undefined`) se conserva la dirección detallada actual.
+      address_details:
+        payload.address_details === undefined
+          ? this.primitive_dealership.address_details
+          : payload.address_details,
       updated_at: new Date(),
     });
   }
@@ -72,5 +90,16 @@ export class Dealership {
 
   toPrimitives(): PrimitiveDealership {
     return { ...this.primitive_dealership };
+  }
+
+  toView(): DealershipView {
+    const primitives = this.toPrimitives();
+    return {
+      ...primitives,
+      address_details: toDealershipAddressDetailsResponse(
+        primitives.address_details,
+        primitives.address,
+      ),
+    };
   }
 }

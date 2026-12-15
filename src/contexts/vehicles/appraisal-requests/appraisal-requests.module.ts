@@ -7,15 +7,12 @@ import { DealershipEntity } from "@/src/contexts/dealership/entities/dealership.
 import { DealershipMembersEntity } from "@/src/contexts/dealership/entities/dealership-members.entity";
 import { ProfileEntity } from "@/src/contexts/profiles/entities/profile.entity";
 import { User } from "@/src/contexts/users/entities/user.entity";
+import { GeocodingModule } from "@/src/contexts/locations/geocoding/geocoding.module";
 
 import { MakeEntity } from "../catalog/makes/entities/make.entity";
 import { CatalogModelEntity } from "../catalog/models/entities/catalog-model.entity";
 import { CatalogYearEntity } from "../catalog/years/entities/catalog-year.entity";
 import { VersionEntity } from "../catalog/versions/entities/version.entity";
-import { ReverseGeocodingPort } from "../ports/reverse-geocoding.port";
-import { GoogleReverseGeocodingService } from "../services/google-reverse-geocoding.service";
-import { PostgisLocationResolver } from "../services/postgis-location.resolver";
-import { ReverseGeocodingService } from "../services/reverse-geocoding.service";
 import { VehiclesModule } from "../vehicles.module";
 
 import { AppraisalRequestsAdminController } from "./api/admin/appraisal-requests-admin.controller";
@@ -55,6 +52,7 @@ import { backgroundJobProviders } from "@/src/common/app-role";
     BullModule.registerQueue({ name: APPRAISAL_OFFERS_QUEUE }),
     forwardRef(() => AlertsModule),
     forwardRef(() => VehiclesModule),
+    GeocodingModule,
   ],
   controllers: [
     EstimateAppraisalController,
@@ -73,13 +71,6 @@ import { backgroundJobProviders } from "@/src/common/app-role";
     AppraisalOpportunitiesService,
     AppraisalNotificationService,
     AppraisalExpirationService,
-    GoogleReverseGeocodingService,
-    PostgisLocationResolver,
-    ReverseGeocodingService,
-    {
-      provide: ReverseGeocodingPort,
-      useExisting: ReverseGeocodingService,
-    },
     // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
     ...backgroundJobProviders([
       AppraisalOffersProcessor,

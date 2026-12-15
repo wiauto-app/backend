@@ -59,6 +59,7 @@ const createService = (
     } as never,
     {} as never,
     { syncForProfile: vi.fn().mockResolvedValue() } as never,
+    {} as never,
   );
   const create = vi
     .spyOn(service, "create")

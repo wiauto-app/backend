@@ -16,6 +16,7 @@ const emptyStringToUndefined = ({ value }: { value: unknown }) =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
 
 import { DealershipMemberInputHttpDto } from "../dealership-member-input/dealership-member-input.http-dto";
+import { DealershipAddressDetailsHttpDto } from "../dealership-address/dealership-address-details.http-dto";
 
 export class CreateDealershipHttpDto {
   @IsString()
@@ -60,6 +61,12 @@ export class CreateDealershipHttpDto {
   @IsString()
   @IsNotEmpty()
   address: string;
+
+  /** Opcional (apps antiguas no lo envían); `null` equivale a no enviarlo. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DealershipAddressDetailsHttpDto)
+  address_details?: DealershipAddressDetailsHttpDto | null;
 
   @IsNumber()
   lat: number;

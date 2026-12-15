@@ -1,3 +1,4 @@
+import { DealershipAddressDetailsDto } from "./dealership-address.dto";
 import { DealershipMemberInputDto } from "./dealership-member-input.dto";
 
 export class UpdateDealershipDto {
@@ -11,6 +12,8 @@ export class UpdateDealershipDto {
   phone_code?: string;
   phone?: string;
   address?: string;
+  /** Opcional: sin él se aplican las reglas de compatibilidad (apps antiguas). */
+  address_details?: DealershipAddressDetailsDto | null;
   lat?: number;
   lng?: number;
   members?: DealershipMemberInputDto[];

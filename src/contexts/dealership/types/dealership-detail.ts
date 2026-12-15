@@ -1,4 +1,4 @@
-import { PrimitiveDealership } from "./dealership";
+import { DealershipView } from "./dealership";
 import { DealershipScheduleDayDto } from "./dealership-schedule";
 
 export interface DealershipMemberProfileSummary {
@@ -19,7 +19,7 @@ export interface DealershipMemberDetail {
   profile: DealershipMemberProfileSummary;
 }
 
-export interface DealershipDetail extends PrimitiveDealership {
+export interface DealershipDetail extends DealershipView {
   members: DealershipMemberDetail[];
   schedules: DealershipScheduleDayDto[];
   reviews_count: number;

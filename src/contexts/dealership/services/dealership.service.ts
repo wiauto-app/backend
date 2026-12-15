@@ -8,7 +8,7 @@ import { RemoveFilesService } from "@/src/contexts/shared/file/services/remove-f
 import { STORAGE_DIRECTORIES } from "@/src/contexts/shared/file/storage-directories";
 import { slugify } from "@/src/contexts/shared/slugify-string/slugify";
 
-import { Dealership, PrimitiveDealership } from "../types/dealership";
+import { Dealership, DealershipView, PrimitiveDealership } from "../types/dealership";
 import { DealershipNotFoundException } from "../exceptions/dealership-not-found.exception";
 import { DealershipsFilter } from "../types/dealerships.filter";
 import { CreateDealershipPayload } from "../types/create-dealership.payload";
@@ -29,6 +29,30 @@ import { DealershipScheduleService } from "./dealership-schedule.service";
 import { normalizeDealershipWebsiteUrl } from "../utils/normalize-dealership-website-url";
 import { VehiclePublisherSyncService } from "@/src/contexts/vehicles/services/vehicle-publisher-sync.service";
 import { AdminDealershipMinimalInput } from "../dto/admin-dealership-minimal.dto";
+import { AddressLookupService } from "@/src/contexts/locations/geocoding/services/address-lookup.service";
+import type { DealershipAddressDetails } from "../types/dealership-address-details";
+import { DealershipAddressDetailsDto } from "../dto/dealership-address.dto";
+import {
+  composeDealershipAddress,
+  emptyDealershipAddressDetails,
+  isDealershipAddressDetailsEmpty,
+  normalizeDealershipAddressDetails,
+} from "../utils/format-dealership-address";
+
+const roundCoordinate = (value: number | null | undefined): string | null =>
+  value == null || Number.isNaN(Number(value)) ? null : Number(value).toFixed(6);
+
+/** Compara coordenadas redondeadas a 6 decimales (la base devuelve decimales como texto). */
+const samePoint = (
+  a: number | null | undefined,
+  b: number | null | undefined,
+): boolean => roundCoordinate(a) === roundCoordinate(b);
+
+/** `null` si las 8 claves quedan vacías (se guardan todas a null). */
+const detailsOrNull = (
+  details: DealershipAddressDetails,
+): DealershipAddressDetails | null =>
+  isDealershipAddressDetailsEmpty(details) ? null : details;
 
 export interface DealershipMembershipSummary {
   dealership_id: string;
@@ -48,11 +72,12 @@ export class DealershipService {
     private readonly profileRepository: TypeOrmProfileRepository,
     private readonly meSessionCacheService: MeSessionCacheService,
     private readonly vehicle_publisher_sync_service: VehiclePublisherSyncService,
+    private readonly address_lookup_service: AddressLookupService,
   ) {}
 
   async create(
     create_dealership_dto: CreateDealershipDto,
-  ): Promise<PrimitiveDealership> {
+  ): Promise<DealershipView> {
     const payload = await this.toCreatePayload(create_dealership_dto);
     const dealership = Dealership.create(payload);
     await this.dealership_repository.save(dealership);
@@ -62,13 +87,13 @@ export class DealershipService {
       members: create_dealership_dto.members,
     });
 
-    return dealership.toPrimitives();
+    return dealership.toView();
   }
 
   async createMy(
     profile_id: string,
     create_my_dealership_dto: CreateMyDealershipDto,
-  ): Promise<PrimitiveDealership> {
+  ): Promise<DealershipView> {
     const existing_membership =
       await this.dealership_member_repository.findOneByProfileId(profile_id);
 
@@ -218,7 +243,7 @@ export class DealershipService {
       );
 
     return {
-      ...dealership.toPrimitives(),
+      ...dealership.toView(),
       members,
       schedules,
       reviews_count: aggregates.reviews_count,
@@ -238,7 +263,7 @@ export class DealershipService {
       );
     }
 
-    const primitives = dealership.toPrimitives();
+    const primitives = dealership.toView();
     const members = await this.dealership_members_service.findTeam(primitives.id);
     const schedules =
       await this.dealership_schedule_service.findByDealershipId(primitives.id);
@@ -260,14 +285,26 @@ export class DealershipService {
 
   async update(
     update_dealership_dto: UpdateDealershipDto,
-  ): Promise<PrimitiveDealership> {
-    const { id, members, ...patch_fields } = update_dealership_dto;
+  ): Promise<DealershipView> {
+    const { id, members, address_details, ...patch_fields } =
+      update_dealership_dto;
     const dealership = await this.dealership_repository.findOne(id);
     if (!dealership) {
       throw new DealershipNotFoundException(id);
     }
 
     const payload: UpdateDealershipPayload = { ...patch_fields };
+
+    const address_update = await this.resolveAddressUpdate(
+      dealership.toPrimitives(),
+      { ...patch_fields, address_details },
+    );
+    if (address_update) {
+      payload.address_details = address_update.address_details;
+      if (address_update.address !== undefined) {
+        payload.address = address_update.address;
+      }
+    }
 
     if (patch_fields.description !== undefined) {
       payload.description = patch_fields.description.trim();
@@ -295,7 +332,91 @@ export class DealershipService {
 
     await this.invalidateMeCacheForDealershipMembers(id);
 
-    return updated.toPrimitives();
+    return updated.toView();
+  }
+
+  /**
+   * Reglas de guardado de la dirección detallada (contrato compartido):
+   * 1. Con `address_details`: se guarda; `address` se recompone solo si hay
+   *    `route`. Sin `route` se conserva el `address` enviado (recortado) o,
+   *    si llega vacío, el guardado.
+   * 2. Sin él y con el punto distinto (6 decimales): provincia y municipio por
+   *    PostGIS; el resto a null.
+   * 3. Sin él, mismo punto y `address` distinto: calle, número y extra a null;
+   *    se conserva la zona.
+   * 4. Sin cambios: no se toca (`null` como resultado).
+   */
+  private async resolveAddressUpdate(
+    current: PrimitiveDealership,
+    patch: {
+      address?: string;
+      lat?: number;
+      lng?: number;
+      address_details?: DealershipAddressDetailsDto | null;
+    },
+  ): Promise<{
+    address_details: DealershipAddressDetails | null;
+    address?: string;
+  } | null> {
+    if (patch.address_details) {
+      const details = normalizeDealershipAddressDetails(patch.address_details);
+      // Con calle se recompone `address`; sin calle se conserva el texto del
+      // cliente (o el guardado si llega vacío) para no perderlo tras el backfill.
+      const sent_address = patch.address?.trim() ?? "";
+      const next_address = details.route
+        ? composeDealershipAddress(details)
+        : sent_address;
+      return {
+        address_details: detailsOrNull(details),
+        address: next_address || current.address,
+      };
+    }
+
+    const next_lat = patch.lat ?? current.lat;
+    const next_lng = patch.lng ?? current.lng;
+    const point_changed =
+      !samePoint(next_lat, current.lat) || !samePoint(next_lng, current.lng);
+
+    if (point_changed) {
+      return {
+        address_details: await this.resolveAreaOnlyDetails(next_lat, next_lng),
+      };
+    }
+
+    const address_changed =
+      patch.address !== undefined &&
+      patch.address.trim() !== current.address.trim();
+
+    if (address_changed) {
+      const details = normalizeDealershipAddressDetails({
+        ...current.address_details,
+        route: null,
+        street_number: null,
+        address_extra: null,
+      });
+      return { address_details: detailsOrNull(details) };
+    }
+
+    return null;
+  }
+
+  /** Solo provincia y municipio por PostGIS; sin punto, todo null. */
+  private async resolveAreaOnlyDetails(
+    lat: number | null | undefined,
+    lng: number | null | undefined,
+  ): Promise<DealershipAddressDetails | null> {
+    if (lat == null || lng == null) {
+      return null;
+    }
+    const area = await this.address_lookup_service.resolveAdministrativeArea(
+      Number(lat),
+      Number(lng),
+    );
+    return detailsOrNull({
+      ...emptyDealershipAddressDetails(),
+      municipality: area.municipality,
+      province: area.province,
+    });
   }
 
   private async invalidateMeCacheForDealershipMembers(
@@ -378,6 +499,20 @@ export class DealershipService {
     payload.phone_code = dto.phone_code;
     payload.phone = dto.phone;
     payload.address = dto.address;
+    if (dto.address_details) {
+      // Regla 1: se guarda lo confirmado; `address` se recompone solo con calle.
+      const details = normalizeDealershipAddressDetails(dto.address_details);
+      payload.address_details = detailsOrNull(details);
+      payload.address = details.route
+        ? composeDealershipAddress(details)
+        : dto.address.trim() || dto.address;
+    } else {
+      // Sin detalles: con punto, provincia y municipio por PostGIS; sin punto, todo null.
+      payload.address_details = await this.resolveAreaOnlyDetails(
+        dto.lat,
+        dto.lng,
+      );
+    }
     payload.lat = dto.lat;
     payload.lng = dto.lng;
     payload.show_phone = dto.show_phone;

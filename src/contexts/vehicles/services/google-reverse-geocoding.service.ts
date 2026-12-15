@@ -4,17 +4,26 @@ import { envs } from "@/src/common/envs";
 
 import type { GoogleGeocodingComponents } from "./format-vehicle-address";
 
-interface GoogleAddressComponent {
+export interface GoogleAddressComponent {
   long_name: string;
   short_name: string;
   types: string[];
 }
 
+export interface GoogleGeocodeResult {
+  address_components: GoogleAddressComponent[];
+  types?: string[];
+  formatted_address?: string;
+}
+
 interface GoogleGeocodeResponse {
   status: string;
-  results: Array<{
-    address_components: GoogleAddressComponent[];
-  }>;
+  results: GoogleGeocodeResult[];
+}
+
+export interface GoogleGeocodeRequestOptions {
+  /** Sesgo de región (ccTLD); vehículos no lo envía. */
+  region?: string;
 }
 
 const findComponent = (
@@ -54,9 +63,30 @@ export class GoogleReverseGeocodingService {
   private readonly logger = new Logger(GoogleReverseGeocodingService.name);
 
   async geocode(lat: number, lng: number): Promise<GoogleGeocodingComponents | null> {
+    const results = await this.fetchResults(lat, lng);
+    if (!results) {
+      return null;
+    }
+
+    return parseAddressComponents(results[0].address_components);
+  }
+
+  /**
+   * Petición HTTP a Geocoding. Devuelve todos los `results` (al menos uno) o
+   * `null` si Google responde con error o sin resultados. Los fallos de red
+   * o el timeout se propagan: cada llamador decide cómo tratarlos.
+   */
+  async fetchResults(
+    lat: number,
+    lng: number,
+    options: GoogleGeocodeRequestOptions = {},
+  ): Promise<GoogleGeocodeResult[] | null> {
     const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
     url.searchParams.set("latlng", `${lat},${lng}`);
     url.searchParams.set("language", "es");
+    if (options.region) {
+      url.searchParams.set("region", options.region);
+    }
     url.searchParams.set("key", envs.GOOGLE_MAPS_API_KEY);
 
     const response = await fetch(url.toString(), {
@@ -77,6 +107,6 @@ export class GoogleReverseGeocodingService {
       return null;
     }
 
-    return parseAddressComponents(payload.results[0].address_components);
+    return payload.results;
   }
 }

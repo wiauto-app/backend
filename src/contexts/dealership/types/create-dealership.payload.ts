@@ -1,3 +1,5 @@
+import type { DealershipAddressDetails } from "./dealership-address-details";
+
 export class CreateDealershipPayload {
   name: string;
   slug: string;
@@ -9,6 +11,8 @@ export class CreateDealershipPayload {
   phone_code: string;
   phone: string;
   address: string;
+  /** Ya normalizado (8 claves) o `null` si no hay datos. */
+  address_details?: DealershipAddressDetails | null;
   lat?: number;
   lng?: number;
   show_phone?: boolean;

@@ -1,3 +1,4 @@
+import type { DealershipAddressDetailsResponse } from "./dealership-address-details";
 
 export interface DealershipAdminList {
   id: string;
@@ -11,6 +12,7 @@ export interface DealershipAdminList {
   phone_code: string;
   phone: string;
   address: string;
+  address_details: DealershipAddressDetailsResponse | null;
   lat?: number;
   lng?: number;
   is_featured: boolean;

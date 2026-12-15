@@ -12,6 +12,7 @@ import { DealershipInvitationsEntity } from "./dealership-invitations.entity";
 import { DealershipReviewEntity } from "./dealership-review.entity";
 import { DealershipSchedule } from "./dealership-schedule.entity";
 import { VehicleEntity } from "../../vehicles/entities/vehicle.entity";
+import { DealershipAddressEmbedded } from "./dealership-address.embedded";
 
 @Entity({ name: "dealerships" })
 export class DealershipEntity {
@@ -45,8 +46,13 @@ export class DealershipEntity {
   @Column()
   phone: string;
 
+  /** Texto de una línea; con `address_details.route` lo recompone el backend. */
   @Column()
   address: string;
+
+  /** Columnas `route`, `street_number`, … sin prefijo (ver embedded). */
+  @Column(() => DealershipAddressEmbedded, { prefix: false })
+  address_details: DealershipAddressEmbedded;
 
   @Column("decimal", { precision: 10, scale: 8, nullable: true })
   lat?: number;

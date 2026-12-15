@@ -164,6 +164,9 @@ const envsSchema = z.object({
   /** Alta en la newsletter. */
   NEWSLETTER_SUBSCRIBE_THROTTLE_LIMIT: z.coerce.number().default(3),
   NEWSLETTER_SUBSCRIBE_THROTTLE_TTL_MS: z.coerce.number().default(3_600_000),
+  /** Vista previa de dirección (`POST v1/locations/reverse-geocode`): cada llamada cuesta Geocoding. */
+  REVERSE_GEOCODE_THROTTLE_LIMIT: z.coerce.number().default(30),
+  REVERSE_GEOCODE_THROTTLE_TTL_MS: z.coerce.number().default(60_000),
 
   /**
    * Valor de Express `trust proxy`. "false" desactiva; número = saltos de proxy;

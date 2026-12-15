@@ -80,10 +80,6 @@ import { AdminGetVehicleController } from "./api/admin-v1/admin-get-vehicle/admi
 import { AdminUpdateVehicleStatusController } from "./api/admin-v1/admin-update-vehicle-status/admin-update-vehicle-status.controller";
 import { PublishedVehicleSnapshotPort } from "./ports/published-vehicle-snapshot.port";
 import { PublishedVehicleSnapshotService } from "./services/published-vehicle-snapshot.service";
-import { ReverseGeocodingPort } from "./ports/reverse-geocoding.port";
-import { GoogleReverseGeocodingService } from "./services/google-reverse-geocoding.service";
-import { PostgisLocationResolver } from "./services/postgis-location.resolver";
-import { ReverseGeocodingService } from "./services/reverse-geocoding.service";
 import { VehicleSearchModule } from "./search/vehicle-search.module";
 import { FindFiltersController } from "./api/filters-v1/find-filters.controller";
 import { FindActiveFiltersController } from "./api/filters-v1/find-active-filters.controller";
@@ -94,6 +90,7 @@ import { CatalogFuelTypeEntity } from "./catalog/fuel_types/entities/catalog-fue
 import { CatalogYearEntity } from "./catalog/years/entities/catalog-year.entity";
 import { VersionEntity } from "./catalog/versions/entities/version.entity";
 import { LocationsModule } from "@/src/contexts/locations/locations.module";
+import { GeocodingModule } from "@/src/contexts/locations/geocoding/geocoding.module";
 import { DealershipMembersEntity } from "../dealership/entities/dealership-members.entity";
 import { DealershipModule } from "../dealership/dealership.module";
 import { DealershipInvitationModule } from "../dealership/modules/dealership-invitation.module";
@@ -197,9 +194,6 @@ import { backgroundJobProviders } from "@/src/common/app-role";
     OwnerStatisticsService,
     VehicleListingExpiryScheduler,
     PublishedVehicleSnapshotService,
-    GoogleReverseGeocodingService,
-    PostgisLocationResolver,
-    ReverseGeocodingService,
     RecommendVehiclePriceService,
     GenerateVehicleDescriptionService,
     VehicleMarketStatsService,
@@ -224,10 +218,6 @@ import { backgroundJobProviders } from "@/src/common/app-role";
     {
       provide: PublishedVehicleSnapshotPort,
       useExisting: PublishedVehicleSnapshotService,
-    },
-    {
-      provide: ReverseGeocodingPort,
-      useExisting: ReverseGeocodingService,
     },
     // Procesadores y jobs repetibles: solo en worker/all, nunca en la API
     ...backgroundJobProviders([
@@ -274,6 +264,7 @@ import { backgroundJobProviders } from "@/src/common/app-role";
     BullModule.registerQueue({ name: VEHICLE_POST_COMMIT_QUEUE }),
     BullModule.registerQueue({ name: DRAFT_PUBLICATION_ON_VERIFY_QUEUE }),
     LocationsModule,
+    GeocodingModule,
     VehicleImagesModule,
     VehicleVideosModule,
     VehiclePricesModule,

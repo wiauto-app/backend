@@ -13,6 +13,7 @@ export const THROTTLER_NAME = {
   GUEST_PUBLISH_LOOKUP: "guest-publish-lookup",
   PUBLIC_LEADS: "public-leads",
   NEWSLETTER_SUBSCRIBE: "newsletter-subscribe",
+  REVERSE_GEOCODE: "reverse-geocode",
 } as const;
 
 export type ThrottlerName = (typeof THROTTLER_NAME)[keyof typeof THROTTLER_NAME];

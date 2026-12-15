@@ -38,7 +38,8 @@
     "migration:run": "npm run typeorm -- migration:run -d src/database/migrations-source.ts",
     "migration:revert": "npm run typeorm -- migration:revert -d src/database/migrations-source.ts",
     "migration:show": "npm run typeorm -- migration:show -d src/database/migrations-source.ts",
-    "seed:spain-demos": "tsx scripts/seed-spain-demo-vehicles.ts"
+    "seed:spain-demos": "tsx scripts/seed-spain-demo-vehicles.ts",
+    "backfill:dealership-address": "tsx scripts/backfill-dealership-address.ts"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.0",

@@ -46,6 +46,12 @@ export interface FindAllDealershipInvitationsInput {
   order_direction?: "ASC" | "DESC";
 }
 
+export interface RevokeDealershipInvitationInput {
+  id: string;
+  profile_id: string;
+  is_platform_admin: boolean;
+}
+
 @Injectable()
 export class DealershipInvitationsService {
   constructor(
@@ -285,10 +291,24 @@ export class DealershipInvitationsService {
     };
   }
 
-  async revoke(id: string): Promise<void> {
+  async revoke(input: RevokeDealershipInvitationInput): Promise<void> {
+    const { id, profile_id, is_platform_admin } = input;
     const invitation = await this.dealership_invitation_repository.findOne(id);
     if (!invitation) {
       throw new InvitationNotFoundException(id);
+    }
+
+    if (!is_platform_admin) {
+      const member =
+        await this.dealership_member_repository.findOneByDealershipIdAndProfileId(
+          invitation.dealership_id,
+          profile_id,
+        );
+      if (member?.role !== "owner" && member?.role !== "admin") {
+        throw new ForbiddenException(
+          "No tienes permiso para revocar esta invitación",
+        );
+      }
     }
 
     if (invitation.status !== "pending") {

@@ -15,6 +15,14 @@ const raw = (overrides: Record<string, unknown> = {}) => ({
   d_phone_code: "+34",
   d_phone: "600",
   d_address: "",
+  d_route: null,
+  d_street_number: null,
+  d_address_extra: null,
+  d_postal_code: null,
+  d_neighborhood: null,
+  d_district: null,
+  d_municipality: null,
+  d_province: null,
   d_lat: null,
   d_lng: null,
   d_is_featured: false,
@@ -41,6 +49,24 @@ describe("raw_row_to_admin_with_plan", () => {
     expect(row.plan_status).toBe("none");
     expect(row.rating).toBe(4.5);
     expect(row.members_count).toBe(2);
+    expect(row.address_details).toBeNull();
+  });
+
+  it("mapea las columnas d_* de dirección con formatted_lines", () => {
+    const row = raw_row_to_admin_with_plan(
+      raw({
+        d_address: "Calle de Alcalá 100, 28009 Madrid",
+        d_route: "Calle de Alcalá",
+        d_street_number: "100",
+        d_postal_code: "28009",
+        d_municipality: "Madrid",
+        d_province: "Madrid",
+      }),
+    );
+    expect(row.address_details).toMatchObject({
+      route: "Calle de Alcalá",
+      formatted_lines: ["Calle de Alcalá 100", "28009 Madrid"],
+    });
   });
 
   it("mapea plan de suscripción con renovación y precio", () => {

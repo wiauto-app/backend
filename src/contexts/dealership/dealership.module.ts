@@ -27,12 +27,14 @@ import { FileModule } from "../shared/file/file.module";
 import { DealershipSchedule } from "./entities/dealership-schedule.entity";
 import { DealershipOpenTime } from "./entities/dealership-open-time.entity";
 import { VehiclePublisherSyncModule } from "@/src/contexts/vehicles/vehicle-publisher-sync.module";
+import { GeocodingModule } from "@/src/contexts/locations/geocoding/geocoding.module";
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([DealershipEntity, DealershipSchedule, DealershipOpenTime]),
     DealershipInvitationModule,
     VehiclePublisherSyncModule,
+    GeocodingModule,
     FileModule,
     forwardRef(() => ProfileModule),
     forwardRef(() => DealershipReviewsModule),

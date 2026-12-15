@@ -12,6 +12,14 @@ import { DealershipAdminList } from "../types/dealership-admin-list";
 import { DealershipEntity } from "../entities/dealership.entity";
 import { DealershipMembersEntity } from "../entities/dealership-members.entity";
 import { DealershipReviewEntity } from "../entities/dealership-review.entity";
+import { DEALERSHIP_ADDRESS_FIELDS } from "../constants/dealership-address";
+import type { DealershipAddressDetails } from "../types/dealership-address-details";
+import { DealershipAddressEmbedded } from "../entities/dealership-address.embedded";
+import {
+  isDealershipAddressDetailsEmpty,
+  normalizeDealershipAddressDetails,
+  toDealershipAddressDetailsResponse,
+} from "../utils/format-dealership-address";
 import { applyDealershipGeoFilters, applyDealershipRatingSinceFilter, applyDealershipVehiclesNumberFilter, sql_active_vehicles_count_subquery } from "./dealership-geo-filter.applier";
 
 const dealership_scalar_order_columns = new Set([
@@ -29,7 +37,57 @@ const dealership_aggregate_order_columns = new Set([
   "vehicles_count",
   "distance"]);
 
-function entity_to_primitives(entity: DealershipEntity): PrimitiveDealership {
+/**
+ * TypeORM 0.3 hidrata el embedded como objeto aunque las 8 columnas sean null
+ * (`ColumnMetadata.setEntityValue` crea el objeto al asignar cada columna):
+ * ese caso se expone como `null`.
+ */
+export function embedded_to_address_details(
+  embedded: Partial<DealershipAddressEmbedded> | null | undefined,
+): DealershipAddressDetails | null {
+  if (isDealershipAddressDetailsEmpty(embedded)) {
+    return null;
+  }
+  return normalizeDealershipAddressDetails(embedded);
+}
+
+/**
+ * Siempre las 8 claves (null incluido): `preload`/`merge` ignoran `undefined`,
+ * así que pasar null explícito es lo que permite vaciar columnas.
+ */
+export function address_details_to_embedded(
+  details: DealershipAddressDetails | null | undefined,
+): DealershipAddressEmbedded {
+  return Object.assign(
+    new DealershipAddressEmbedded(),
+    normalizeDealershipAddressDetails(details),
+  );
+}
+
+/** Columnas `d_<campo>` de los `getRawMany` con selects explícitos. */
+export function raw_row_to_address_details(
+  row: Record<string, unknown>,
+): Partial<Record<keyof DealershipAddressDetails, string | null>> {
+  return Object.fromEntries(
+    DEALERSHIP_ADDRESS_FIELDS.map((field) => [
+      field,
+      (row[`d_${field}`] as string | null | undefined) ?? null,
+    ]),
+  );
+}
+
+/** `addSelect("d.<campo>", "d_<campo>")` para las 8 columnas. */
+export function addDealershipAddressSelects<
+  T extends { addSelect(selection: string, alias: string): T },
+>(qb: T): T {
+  let selected = qb;
+  for (const field of DEALERSHIP_ADDRESS_FIELDS) {
+    selected = selected.addSelect(`d.${field}`, `d_${field}`);
+  }
+  return selected;
+}
+
+export function entity_to_primitives(entity: DealershipEntity): PrimitiveDealership {
   return {
     id: entity.id,
     name: entity.name,
@@ -42,6 +100,7 @@ function entity_to_primitives(entity: DealershipEntity): PrimitiveDealership {
     phone_code: entity.phone_code,
     phone: entity.phone,
     address: entity.address,
+    address_details: embedded_to_address_details(entity.address_details),
     lat: entity.lat != null ? Number(entity.lat) : undefined,
     lng: entity.lng != null ? Number(entity.lng) : undefined,
     is_featured: entity.is_featured,
@@ -55,7 +114,7 @@ function entity_to_primitives(entity: DealershipEntity): PrimitiveDealership {
   };
 }
 
-function raw_row_to_admin_list(row: Record<string, unknown>): DealershipAdminList {
+export function raw_row_to_admin_list(row: Record<string, unknown>): DealershipAdminList {
   return {
     id: row.d_id as string,
     name: row.d_name as string,
@@ -68,6 +127,10 @@ function raw_row_to_admin_list(row: Record<string, unknown>): DealershipAdminLis
     phone_code: row.d_phone_code as string,
     phone: row.d_phone as string,
     address: row.d_address as string,
+    address_details: toDealershipAddressDetailsResponse(
+      raw_row_to_address_details(row),
+      row.d_address as string,
+    ),
     lat: row.d_lat != null ? Number(row.d_lat) : undefined,
     lng: row.d_lng != null ? Number(row.d_lng) : undefined,
     is_featured: Boolean(row.d_is_featured),
@@ -104,6 +167,7 @@ export class TypeOrmDealershipRepository {
       phone_code: p.phone_code,
       phone: p.phone,
       address: p.address,
+      address_details: address_details_to_embedded(p.address_details),
       lat: p.lat,
       lng: p.lng,
       is_featured: p.is_featured,
@@ -214,7 +278,7 @@ export class TypeOrmDealershipRepository {
     const direction = filter.order_direction ?? "DESC";
     const order_by = filter.order_by;
 
-    const data_qb = count_qb
+    const data_qb = addDealershipAddressSelects(count_qb
       .select("d.id", "d_id")
       .addSelect("d.name", "d_name")
       .addSelect("d.slug", "d_slug")
@@ -237,7 +301,7 @@ export class TypeOrmDealershipRepository {
       .addSelect("d.updated_at", "d_updated_at")
       .addSelect(`(${members_subquery})`, "members_count")
       .addSelect(`(${reviews_subquery})`, "reviews_count")
-      .addSelect(sql_active_vehicles_count_subquery, "vehicles_count");
+      .addSelect(sql_active_vehicles_count_subquery, "vehicles_count"));
 
     if (order_by === "distance" && geo_context.distanceOrderSql) {
       if (geo_context.distanceOrderParams) {
@@ -285,6 +349,7 @@ export class TypeOrmDealershipRepository {
       phone_code: p.phone_code,
       phone: p.phone,
       address: p.address,
+      address_details: address_details_to_embedded(p.address_details),
       lat: p.lat,
       lng: p.lng,
       is_featured: p.is_featured,

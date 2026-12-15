@@ -4,6 +4,7 @@ import { GetUserId } from "@/src/contexts/auth/decorators/GetUserId.decorator";
 import { JwtGuard } from "@/src/contexts/auth/guards/auth.guard";
 import { DealershipInvitationsService } from "@/src/contexts/dealership/services/dealership-invitations.service";
 
+import { DealershipScope } from "../../../decorators/dealership-scope.decorator";
 import { DealershipTeamManagerGuard } from "../../../guards/dealership-team-manager.guard";
 import { V1_DEALERSHIP_INVITATIONS } from "../../route.constants";
 import { CreateDealershipInvitationHttpDto } from "./create-dealership-invitation.http-dto";
@@ -15,6 +16,7 @@ export class CreateDealershipInvitationController {
   ) { }
 
   @Post()
+  @DealershipScope("membership")
   @UseGuards(JwtGuard, DealershipTeamManagerGuard)
   run(
     @Body() body: CreateDealershipInvitationHttpDto,

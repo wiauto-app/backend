@@ -21,6 +21,11 @@ import type {
   DealershipAdminStats,
   DealershipAdminWithPlan,
 } from "../types/admin/dealership-admin-with-plan";
+import { toDealershipAddressDetailsResponse } from "../utils/format-dealership-address";
+import {
+  addDealershipAddressSelects,
+  raw_row_to_address_details,
+} from "./typeorm.dealership-repository";
 
 /** Orden permitido para el listado admin; evita inyectar columnas arbitrarias. */
 const ADMIN_ORDER_COLUMNS: Record<string, string> = {
@@ -65,6 +70,10 @@ export function raw_row_to_admin_with_plan(
     phone_code: row.d_phone_code as string,
     phone: row.d_phone as string,
     address: row.d_address as string,
+    address_details: toDealershipAddressDetailsResponse(
+      raw_row_to_address_details(row),
+      row.d_address as string,
+    ),
     lat: toNullableNumber(row.d_lat) ?? undefined,
     lng: toNullableNumber(row.d_lng) ?? undefined,
     is_featured: Boolean(row.d_is_featured),
@@ -134,7 +143,7 @@ export class TypeOrmDealershipAdminRepository {
       .where("r.dealership_id = d.id")
       .getQuery();
 
-    const data_qb = this.buildBaseQuery(filter)
+    const data_qb = addDealershipAddressSelects(this.buildBaseQuery(filter)
       .select("d.id", "d_id")
       .addSelect("d.name", "d_name")
       .addSelect("d.slug", "d_slug")
@@ -172,7 +181,7 @@ export class TypeOrmDealershipAdminRepository {
       .addSelect(`${DEALERSHIP_PLAN_ALIAS}.auto_renew`, "auto_renew")
       .addSelect(`${DEALERSHIP_PLAN_ALIAS}.plan_price_cents`, "plan_price_cents")
       .addSelect(`${DEALERSHIP_PLAN_ALIAS}.plan_currency`, "plan_currency")
-      .addSelect(DEALERSHIP_PLAN_STATUS_EXPR, "plan_status");
+      .addSelect(DEALERSHIP_PLAN_STATUS_EXPR, "plan_status"));
 
     this.applyOrder(data_qb, filter);
     data_qb.offset(getSkip(filter.page, filter.limit)).limit(filter.limit);
