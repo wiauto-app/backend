@@ -24,7 +24,10 @@ export class DeleteChatMessageController {
     if (existing.sender_id !== user_id) {
       throw new ForbiddenException("No puedes eliminar este mensaje.");
     }
-    await this.chat_message_service.delete({ id });
+    const unread_updates = await this.chat_message_service.delete({ id });
     this.chat_message_gateway.emitMessageDeleted({ id, chat_id: existing.chat.id });
+    for (const unread_update of unread_updates) {
+      this.chat_message_gateway.emitUnreadUpdated(unread_update);
+    }
   }
 }

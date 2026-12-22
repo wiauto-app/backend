@@ -3,6 +3,7 @@ import {
   CreateDateColumn,
   DeleteDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -20,6 +21,9 @@ import { ChatMessageMetadata } from "../types/chatMessageMetadata";
 import { ChatEntity } from "./chat.entity";
 
 @Entity({ name: "chat_messages" })
+@Index("IDX_chat_messages_chat_id_created_at", ["chat_id", "created_at"], {
+  where: `"deleted_at" IS NULL`,
+})
 export class ChatMessageEntity {
   @PrimaryGeneratedColumn("uuid")
   id: string;

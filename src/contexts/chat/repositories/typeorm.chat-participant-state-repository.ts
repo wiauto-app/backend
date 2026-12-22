@@ -1,17 +1,16 @@
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { EntityManager, Repository } from "typeorm";
 
 import { ChatParticipantState } from "../types/chatParticipantState";
 import { ChatParticipantStateEntity } from "../entities/chat-participant-state.orm.entity";
 import { ChatEntity } from "../entities/chat.entity";
 import { CHAT_TYPE } from "../types/chat";
+import type { ChatUnreadUpdate } from "../types/chat-unread-update";
 
 export class TypeOrmChatParticipantStateRepository {
   constructor(
     @InjectRepository(ChatParticipantStateEntity)
     private readonly state_repository: Repository<ChatParticipantStateEntity>,
-    @InjectRepository(ChatEntity)
-    private readonly chat_repository: Repository<ChatEntity>,
   ) {
   }
 
@@ -21,68 +20,94 @@ export class TypeOrmChatParticipantStateRepository {
     return this.mapRowToState(row);
   }
 
-  async save(state: ChatParticipantState): Promise<void> {
-    const row = await this.state_repository.preload({
+  async save(
+    state: ChatParticipantState,
+    manager: EntityManager = this.state_repository.manager,
+  ): Promise<void> {
+    const repository = manager.getRepository(ChatParticipantStateEntity);
+    const primitive = {
       chat_id: state.chat_id,
       user_id: state.user_id,
       last_read_message_id: state.last_read_message_id,
       last_read_at: state.last_read_at,
       unread_count: state.unread_count,
-    });
-    if (row) {
-      await this.state_repository.save(row);
-      return;
-    }
-    await this.state_repository.save({
-      chat_id: state.chat_id,
-      user_id: state.user_id,
-      last_read_message_id: state.last_read_message_id,
-      last_read_at: state.last_read_at,
-      unread_count: state.unread_count,
-    });
+    };
+    const row = await repository.preload(primitive);
+    await repository.save(row ?? primitive);
   }
 
-  async incrementUnreadForOthers(chat_id: string, sender_id: string): Promise<void> {
-    const chat = await this.chat_repository.findOne({ where: { id: chat_id } });
-    if (!chat) return;
-
-    const other_participant_ids = chat.participants.filter(
-      (participant_id) => participant_id !== sender_id,
+  /**
+   * Suma 1 a los demás participantes en una sola sentencia (crea la fila si falta).
+   * El orden por usuario evita interbloqueos entre envíos simultáneos.
+   */
+  async incrementUnreadForOthers(
+    chat_id: string,
+    sender_id: string,
+    manager: EntityManager = this.state_repository.manager,
+  ): Promise<void> {
+    await manager.query(
+      `INSERT INTO chat_participant_state (chat_id, user_id, unread_count)
+       SELECT DISTINCT chat.id, participant.id::uuid, 1
+       FROM chats chat
+       CROSS JOIN LATERAL jsonb_array_elements_text(chat.participants) AS participant(id)
+       WHERE chat.id = $1 AND participant.id <> $2
+       ORDER BY 2
+       ON CONFLICT (chat_id, user_id)
+       DO UPDATE SET unread_count = chat_participant_state.unread_count + 1`,
+      [chat_id, sender_id],
     );
-
-    for (const user_id of other_participant_ids) {
-      const existing = await this.findOne(chat_id, user_id);
-      if (existing) {
-        existing.unread_count += 1;
-        await this.save(existing);
-        continue;
-      }
-      await this.save(
-        ChatParticipantState.create({
-          chat_id,
-          user_id,
-          unread_count: 1,
-        }),
-      );
-    }
   }
 
-  async resetUnread(
+  /** Resta 1 a los demás participantes con pendientes; devuelve los que cambiaron. */
+  async decrementUnreadForOthers(
+    chat_id: string,
+    sender_id: string,
+    manager: EntityManager = this.state_repository.manager,
+  ): Promise<ChatUnreadUpdate[]> {
+    // En un UPDATE, el driver de Postgres de TypeORM devuelve [filas, afectadas]
+    const [rows] = await manager.query<[ChatUnreadUpdate[], number]>(
+      `UPDATE chat_participant_state
+       SET unread_count = unread_count - 1
+       WHERE chat_id = $1 AND user_id <> $2 AND unread_count > 0
+       RETURNING chat_id, user_id, unread_count`,
+      [chat_id, sender_id],
+    );
+    return rows;
+  }
+
+  /** Bloquea (y crea si falta) el estado del lector hasta el fin de la transacción. */
+  async lockOrCreate(
     chat_id: string,
     user_id: string,
-    last_read_message_id: string | null,
-  ): Promise<void> {
-    const existing = await this.findOne(chat_id, user_id);
-    const state =
-      existing ??
-      ChatParticipantState.create({
-        chat_id,
-        user_id,
+    manager: EntityManager,
+  ): Promise<ChatParticipantState> {
+    await manager.query(
+      `INSERT INTO chat_participant_state (chat_id, user_id, unread_count)
+       VALUES ($1, $2, 0)
+       ON CONFLICT (chat_id, user_id) DO NOTHING`,
+      [chat_id, user_id],
+    );
+    const row = await manager
+      .getRepository(ChatParticipantStateEntity)
+      .findOneOrFail({
+        where: { chat_id, user_id },
+        lock: { mode: "pessimistic_write" },
       });
-    state.unread_count = 0;
-    state.last_read_message_id = last_read_message_id;
-    state.last_read_at = new Date();
-    await this.save(state);
+    return this.mapRowToState(row);
+  }
+
+  async lockOthers(
+    chat_id: string,
+    sender_id: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.query(
+      `SELECT user_id FROM chat_participant_state
+       WHERE chat_id = $1 AND user_id <> $2
+       ORDER BY user_id
+       FOR UPDATE`,
+      [chat_id, sender_id],
+    );
   }
 
   async getUnreadTotal(

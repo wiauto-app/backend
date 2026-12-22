@@ -15,6 +15,16 @@ const CHAT_SORT_KEYS = new Set([
   "updated_at",
 ]);
 
+const LAST_MESSAGE_AT_SORT_KEY = "last_message_at";
+const LAST_MESSAGE_AT_ALIAS = "sort_last_message_at";
+/** Último mensaje no borrado; un chat sin mensajes se ordena por su creación. */
+const LAST_MESSAGE_AT_SQL = `COALESCE((
+  SELECT MAX(last_message.created_at)
+  FROM chat_messages last_message
+  WHERE last_message.chat_id = chat.id
+    AND last_message.deleted_at IS NULL
+), chat.created_at)`;
+
 export class TypeOrmChatRepository {
   constructor(
     @InjectRepository(ChatEntity)
@@ -95,7 +105,17 @@ export class TypeOrmChatRepository {
       );
     }
 
-    qb.skip(skip).take(take).orderBy(`chat.${order_by}`, order_direction);
+    if (pagination.order_by === LAST_MESSAGE_AT_SORT_KEY) {
+      // Solo ordena: `getManyAndCount` descarta la columna extra al hidratar.
+      qb.addSelect(LAST_MESSAGE_AT_SQL, LAST_MESSAGE_AT_ALIAS).orderBy(
+        LAST_MESSAGE_AT_ALIAS,
+        order_direction,
+      );
+    } else {
+      qb.orderBy(`chat.${order_by}`, order_direction);
+    }
+    // Desempate por id para que la paginación sea estable
+    qb.addOrderBy("chat.id", order_direction).skip(skip).take(take);
 
     const [rows, total] = await qb.getManyAndCount();
 

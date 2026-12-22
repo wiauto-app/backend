@@ -1,7 +1,7 @@
 import { Injectable } from "@/src/contexts/shared/dependency-injectable/injectable";
 import type { ChatLastMessageSnapshot } from "../types/chat-last-message-snapshot";
 import { InjectRepository } from "@nestjs/typeorm";
-import { IsNull, Repository } from "typeorm";
+import { EntityManager, In, IsNull, Repository, SelectQueryBuilder } from "typeorm";
 
 import { PaginationFilter } from "@/src/contexts/shared/types/pagination.filter";
 import { PaginatedResult } from "@/src/contexts/shared/types/paginated-result.vo";
@@ -10,6 +10,7 @@ import {
   CHAT_MESSAGE_STATUS,
   CHAT_MESSAGE_TYPE,
   ChatMessage,
+  type ChatMessageStatus,
 } from "../types/chatMessage";
 import { ChatMessageEntity } from "../entities/chat-message.orm.entity";
 
@@ -21,6 +22,11 @@ const CHAT_MESSAGE_SORT_KEYS = new Set([
   "type",
 ]);
 
+const UNREAD_STATUSES: ChatMessageStatus[] = [
+  CHAT_MESSAGE_STATUS.SENT,
+  CHAT_MESSAGE_STATUS.DELIVERED,
+];
+
 @Injectable()
 export class TypeOrmChatMessageRepository {
   constructor(
@@ -29,7 +35,17 @@ export class TypeOrmChatMessageRepository {
   ) {
   }
 
-  async save(chat_message: ChatMessage): Promise<void> {
+  runInTransaction<T>(
+    work: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    return this.chat_message_repository.manager.transaction(work);
+  }
+
+  async save(
+    chat_message: ChatMessage,
+    manager: EntityManager = this.chat_message_repository.manager,
+  ): Promise<void> {
+    const repository = manager.getRepository(ChatMessageEntity);
     const primitive = {
       id: chat_message.id,
       chat_id: chat_message.chat.id,
@@ -44,13 +60,8 @@ export class TypeOrmChatMessageRepository {
       deleted_at: chat_message.deleted_at,
     };
 
-    const row = await this.chat_message_repository.preload(primitive);
-    if (row) {
-      await this.chat_message_repository.save(row);
-      return;
-    }
-
-    await this.chat_message_repository.save(primitive);
+    const row = await repository.preload(primitive);
+    await repository.save(row ?? primitive);
   }
 
   async findOne(id: string): Promise<ChatMessage | null> {
@@ -81,7 +92,9 @@ export class TypeOrmChatMessageRepository {
       .andWhere("message.deleted_at IS NULL")
       .skip(skip)
       .take(take)
-      .orderBy(`message.${order_by}`, order_direction);
+      .orderBy(`message.${order_by}`, order_direction)
+      // Desempate por id para que la paginación sea estable
+      .addOrderBy("message.id", order_direction);
 
     const [rows, total] = await qb.getManyAndCount();
     return new PaginatedResult(
@@ -92,13 +105,26 @@ export class TypeOrmChatMessageRepository {
     );
   }
 
-  async delete(id: string): Promise<void> {
-    const row = await this.chat_message_repository.preload({
-      id,
-      deleted_at: new Date(),
-    });
-    if (!row) return;
-    await this.chat_message_repository.save(row);
+  /**
+   * Borrado lógico idempotente. Devuelve `was_unread` si el mensaje seguía sin leer
+   * en el momento de borrarlo.
+   */
+  async delete(
+    id: string,
+    manager: EntityManager = this.chat_message_repository.manager,
+  ): Promise<{ was_unread: boolean }> {
+    const now = new Date();
+    const result = await manager
+      .createQueryBuilder()
+      .update(ChatMessageEntity)
+      .set({ deleted_at: now, updated_at: now })
+      .where("id = :id AND deleted_at IS NULL", { id })
+      .returning("status")
+      .execute();
+    const rows = result.raw as { status: ChatMessageStatus }[];
+    return {
+      was_unread: rows.some((row) => UNREAD_STATUSES.includes(row.status)),
+    };
   }
 
   async findLatestByChatIds(chat_ids: string[]): Promise<Map<string, ChatLastMessageSnapshot>> {
@@ -125,43 +151,86 @@ export class TypeOrmChatMessageRepository {
     return map;
   }
 
+  /** Incluye mensajes borrados: siguen marcando hasta dónde leyó el usuario. */
+  async existsInChat(
+    id: string,
+    chat_id: string,
+    manager: EntityManager = this.chat_message_repository.manager,
+  ): Promise<boolean> {
+    return manager
+      .getRepository(ChatMessageEntity)
+      .exists({ where: { id, chat_id }, withDeleted: true });
+  }
+
+  /** Marca como leídos los pendientes; con `up_to_message_id`, solo hasta ese mensaje. */
   async markMessagesAsReadForRecipient(
     chat_id: string,
     recipient_id: string,
-    last_message_id?: string,
+    up_to_message_id: string | null,
+    manager: EntityManager = this.chat_message_repository.manager,
   ): Promise<ChatMessage[]> {
-    const qb = this.chat_message_repository
-      .createQueryBuilder("message")
+    const qb = this.unreadForRecipientQuery(chat_id, recipient_id, manager)
       .leftJoinAndSelect("message.chat", "chat")
+      .orderBy("message.created_at", "ASC")
+      .addOrderBy("message.id", "ASC");
+
+    if (up_to_message_id) {
+      // Se compara en SQL: `created_at` tiene microsegundos y `Date` los trunca
+      qb.andWhere(
+        `message.created_at <= (
+          SELECT anchor.created_at FROM chat_messages anchor
+          WHERE anchor.id = :up_to_message_id
+        )`,
+        { up_to_message_id },
+      );
+    }
+
+    const rows = await qb.getMany();
+    if (rows.length === 0) return [];
+
+    const now = new Date();
+    await manager
+      .getRepository(ChatMessageEntity)
+      .update(
+        { id: In(rows.map((row) => row.id)) },
+        { status: CHAT_MESSAGE_STATUS.READ, updated_at: now },
+      );
+
+    return rows.map((row) => {
+      const message = this.mapRowToChatMessage(row).update({
+        status: CHAT_MESSAGE_STATUS.READ,
+      });
+      message.updated_at = now;
+      return message;
+    });
+  }
+
+  async countUnreadForRecipient(
+    chat_id: string,
+    recipient_id: string,
+    manager: EntityManager = this.chat_message_repository.manager,
+  ): Promise<number> {
+    return this.unreadForRecipientQuery(
+      chat_id,
+      recipient_id,
+      manager,
+    ).getCount();
+  }
+
+  private unreadForRecipientQuery(
+    chat_id: string,
+    recipient_id: string,
+    manager: EntityManager,
+  ): SelectQueryBuilder<ChatMessageEntity> {
+    return manager
+      .getRepository(ChatMessageEntity)
+      .createQueryBuilder("message")
       .where("message.chat_id = :chat_id", { chat_id })
       .andWhere("message.sender_id != :recipient_id", { recipient_id })
       .andWhere("message.deleted_at IS NULL")
       .andWhere("message.status IN (:...statuses)", {
-        statuses: [CHAT_MESSAGE_STATUS.SENT, CHAT_MESSAGE_STATUS.DELIVERED],
+        statuses: UNREAD_STATUSES,
       });
-
-    if (last_message_id) {
-      const anchor = await this.chat_message_repository.findOne({
-        where: { id: last_message_id, chat_id },
-      });
-      if (anchor) {
-        qb.andWhere("message.created_at <= :anchor_created_at", {
-          anchor_created_at: anchor.created_at,
-        });
-      }
-    }
-
-    const rows = await qb.getMany();
-    const updated: ChatMessage[] = [];
-
-    for (const row of rows) {
-      const message = this.mapRowToChatMessage(row);
-      const next = message.update({ status: CHAT_MESSAGE_STATUS.READ });
-      await this.save(next);
-      updated.push(next);
-    }
-
-    return updated;
   }
 
   async countAiAssistantMessagesInChat(chat_id: string): Promise<number> {
@@ -236,8 +305,12 @@ export class TypeOrmChatMessageRepository {
     for (const row of rows) {
       const message = this.mapRowToChatMessage(row);
       const next = message.update({ status: CHAT_MESSAGE_STATUS.DELIVERED });
-      await this.save(next);
-      updated.push(next);
+      // Condicionado a SENT: no debe revertir un READ que llegue a la vez
+      const result = await this.chat_message_repository.update(
+        { id: next.id, status: CHAT_MESSAGE_STATUS.SENT },
+        { status: next.status, updated_at: next.updated_at },
+      );
+      if (result.affected) updated.push(next);
     }
     return updated;
   }

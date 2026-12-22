@@ -16,6 +16,7 @@ import { VehicleListItemEntity } from "@/src/contexts/vehicles/entities/vehicle-
 import { VehicleListEntity } from "@/src/contexts/vehicles/entities/vehicle-list.entity";
 import { VehicleEngagementModule } from "@/src/contexts/vehicles/vehicle-engagement/vehicle-engagement.module";
 import { MailModule } from "@/src/contexts/shared/mail/mail.module";
+import { UserBlocksModule } from "@/src/contexts/user-blocks/user-blocks.module";
 
 import { AlertService } from "./services/alert.service";
 import { AlertNotificationService } from "./services/alert-notification.service";
@@ -88,6 +89,7 @@ import { backgroundJobProviders } from "@/src/common/app-role";
     MailModule,
     forwardRef(() => VehiclesModule),
     VehicleEngagementModule,
+    forwardRef(() => UserBlocksModule),
   ],
 
   controllers: [

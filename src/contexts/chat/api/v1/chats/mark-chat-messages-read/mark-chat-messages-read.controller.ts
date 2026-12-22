@@ -29,22 +29,26 @@ export class MarkChatMessagesReadController {
     const chat = await this.chat_service.findOne({ id: chat_id });
     await this.chat_access_service.assertChatAccess(chat, user_id);
 
-    const result = await this.chat_message_service.markAsRead({
+    const { changed, ...result } = await this.chat_message_service.markAsRead({
       chat_id,
       user_id,
       last_message_id: body.last_message_id,
     });
 
-    this.chat_message_gateway.emitMessagesRead({
-      chat_id,
-      reader_id: user_id,
-      message_ids: result.updated_messages.map((message) => message.id),
-    });
-    this.chat_message_gateway.emitUnreadUpdated({
-      chat_id,
-      user_id,
-      unread_count: result.unread_count,
-    });
+    if (result.updated_messages.length > 0) {
+      this.chat_message_gateway.emitMessagesRead({
+        chat_id,
+        reader_id: user_id,
+        message_ids: result.updated_messages.map((message) => message.id),
+      });
+    }
+    if (changed) {
+      this.chat_message_gateway.emitUnreadUpdated({
+        chat_id,
+        user_id,
+        unread_count: result.unread_count,
+      });
+    }
 
     return result;
   }

@@ -27,6 +27,7 @@ import {
   type ChatMessageType,
 } from "../types/chatMessage";
 import { ChatMessageMetadata } from "../types/chatMessageMetadata";
+import type { ChatUnreadUpdate } from "../types/chat-unread-update";
 import { TypeOrmChatMessageRepository } from "@/src/contexts/chat/repositories/typeorm.chat-message-repository";
 import { TypeOrmChatParticipantStateRepository } from "@/src/contexts/chat/repositories/typeorm.chat-participant-state-repository";
 import { TypeOrmChatRepository } from "@/src/contexts/chat/repositories/typeorm.chat-repository";
@@ -78,11 +79,15 @@ export class ChatMessageService {
       type: create_chat_message_dto.type,
       metadata: create_chat_message_dto.metadata,
     });
-    await this.chat_message_repository.save(chat_message);
-    await this.chat_participant_state_repository.incrementUnreadForOthers(
-      chat.id,
-      create_chat_message_dto.sender_id,
-    );
+    // Atómico: si no, un "marcar leído" entre ambos pasos descuadra el contador
+    await this.chat_message_repository.runInTransaction(async (manager) => {
+      await this.chat_message_repository.save(chat_message, manager);
+      await this.chat_participant_state_repository.incrementUnreadForOthers(
+        chat.id,
+        create_chat_message_dto.sender_id,
+        manager,
+      );
+    });
 
     await this.enqueueMessageAlerts(
       chat,
@@ -131,37 +136,88 @@ export class ChatMessageService {
     );
   }
 
+  /**
+   * Con `last_message_id`, lo posterior a ese mensaje sigue sin leer; sin él (o si no
+   * pertenece al chat) se marca todo. `changed` es false cuando la llamada no alteró nada.
+   */
   async markAsRead(dto: MarkChatMessagesReadDto): Promise<{
     updated_messages: ChatMessage[];
     unread_count: number;
+    changed: boolean;
   }> {
     const chat = await this.chat_repository.findOne(dto.chat_id);
     if (!chat) {
       throw new ChatNotFoundException(dto.chat_id);
     }
 
-    const updated_messages =
-      await this.chat_message_repository.markMessagesAsReadForRecipient(
+    return this.chat_message_repository.runInTransaction(async (manager) => {
+      // El bloqueo va primero: serializa con los envíos y borrados del chat
+      const state = await this.chat_participant_state_repository.lockOrCreate(
         dto.chat_id,
         dto.user_id,
-        dto.last_message_id,
+        manager,
       );
+      const previous_unread_count = state.unread_count;
 
-    await this.chat_participant_state_repository.resetUnread(
-      dto.chat_id,
-      dto.user_id,
-      dto.last_message_id ?? updated_messages.at(-1)?.id ?? null,
-    );
+      const up_to_message_id =
+        dto.last_message_id &&
+        (await this.chat_message_repository.existsInChat(
+          dto.last_message_id,
+          dto.chat_id,
+          manager,
+        ))
+          ? dto.last_message_id
+          : null;
 
-    const state = await this.chat_participant_state_repository.findOne(
-      dto.chat_id,
-      dto.user_id,
-    );
+      const updated_messages =
+        await this.chat_message_repository.markMessagesAsReadForRecipient(
+          dto.chat_id,
+          dto.user_id,
+          up_to_message_id,
+          manager,
+        );
 
-    return {
-      updated_messages,
-      unread_count: state?.unread_count ?? 0,
-    };
+      state.unread_count = up_to_message_id
+        ? await this.chat_message_repository.countUnreadForRecipient(
+            dto.chat_id,
+            dto.user_id,
+            manager,
+          )
+        : 0;
+      state.last_read_message_id =
+        up_to_message_id ??
+        updated_messages.at(-1)?.id ??
+        state.last_read_message_id;
+      state.last_read_at = new Date();
+      await this.chat_participant_state_repository.save(state, manager);
+
+      return {
+        updated_messages,
+        unread_count: state.unread_count,
+        changed:
+          updated_messages.length > 0 ||
+          state.unread_count !== previous_unread_count,
+      };
+    });
+  }
+
+  /** Para mensajes creados fuera del endpoint de chat (p. ej. leads). */
+  async emitUnreadUpdatedForOthers(
+    chat: Chat,
+    sender_id: string,
+  ): Promise<void> {
+    for (const participant_id of chat.participants) {
+      if (participant_id === sender_id) continue;
+      const state = await this.chat_participant_state_repository.findOne(
+        chat.id,
+        participant_id,
+      );
+      this.chat_message_gateway.emitUnreadUpdated({
+        chat_id: chat.id,
+        user_id: participant_id,
+        unread_count: state?.unread_count ?? 0,
+      });
+    }
   }
 
   async update(
@@ -193,8 +249,32 @@ export class ChatMessageService {
     return updated_chat_message;
   }
 
-  async delete(delete_chat_message_dto: DeleteChatMessageDto): Promise<void> {
-    await this.chat_message_repository.delete(delete_chat_message_dto.id);
+  /** Devuelve los contadores que bajaron porque el mensaje seguía sin leer. */
+  async delete(
+    delete_chat_message_dto: DeleteChatMessageDto,
+  ): Promise<ChatUnreadUpdate[]> {
+    const message = await this.chat_message_repository.findOne(
+      delete_chat_message_dto.id,
+    );
+    if (!message) return [];
+
+    return this.chat_message_repository.runInTransaction(async (manager) => {
+      await this.chat_participant_state_repository.lockOthers(
+        message.chat.id,
+        message.sender_id,
+        manager,
+      );
+      const { was_unread } = await this.chat_message_repository.delete(
+        message.id,
+        manager,
+      );
+      if (!was_unread) return [];
+      return this.chat_participant_state_repository.decrementUnreadForOthers(
+        message.chat.id,
+        message.sender_id,
+        manager,
+      );
+    });
   }
 
   private async enqueueMessageAlerts(

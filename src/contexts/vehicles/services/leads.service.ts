@@ -257,6 +257,10 @@ export class LeadsService {
         content: input.message.trim(),
         type: CHAT_MESSAGE_TYPE.TEXT,
       });
+      await this.chat_message_service.emitUnreadUpdatedForOthers(
+        chat,
+        buyer_profile_id,
+      );
     }
 
     if (!buyer_profile_id) {
