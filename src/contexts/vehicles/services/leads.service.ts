@@ -1,3 +1,5 @@
+import { Logger } from "@nestjs/common";
+
 import { Injectable } from "@/src/contexts/shared/dependency-injectable/injectable";
 import { ValidationException } from "@/src/contexts/shared/exceptions/validation.exception";
 import { NotificationChannelDispatcher } from "@/src/contexts/alerts/services/notification-channel-dispatcher.service";
@@ -9,8 +11,14 @@ import { ChatAlreadyExistsException } from "@/src/contexts/chat/exceptions/chat-
 import { TypeOrmChatRepository } from "@/src/contexts/chat/repositories/typeorm.chat-repository";
 import { TypeOrmDealershipMemberRepository } from "@/src/contexts/dealership/repositories/typeorm.dealership-member-repository";
 import { TypeOrmProfileRepository } from "@/src/contexts/profiles/repositories/typeorm.profile-repository";
+import { UserBlocksService } from "@/src/contexts/user-blocks/services/user-blocks.service";
 
-import { LEAD_TYPE, Lead, PrimitiveLead } from "../types/lead";
+import {
+  ANONYMOUS_BUYER_NAME,
+  LEAD_TYPE,
+  Lead,
+  PrimitiveLead,
+} from "../types/lead";
 import { STATUS_VEHICLE } from "../types/vehicle";
 import { VehicleNotFoundException } from "../exceptions/vehicle-not-found.exception";
 import { TypeOrmVehicleRepository } from "@/src/contexts/vehicles/repositories/typeorm.vehicle-repository";
@@ -66,6 +74,23 @@ export interface CreateCallMeLeadInput {
   buyer_profile_id?: string;
 }
 
+export interface CreateCallLeadInput {
+  vehicle_id: string;
+  email: string;
+  name?: string;
+  phone?: string;
+  phone_code?: string;
+  buyer_profile_id?: string;
+}
+
+interface BuyerIdentity {
+  name: string;
+  email: string;
+}
+
+/** Mismos datos de contacto sobre el mismo anuncio: un solo aviso en esta ventana. */
+const CALL_LEAD_DEDUPLICATION_WINDOW_MS = 60 * 60 * 1000;
+
 export interface FindSellerLeadsInput {
   viewer_profile_id: string;
   from?: string;
@@ -79,6 +104,8 @@ export interface FindSellerLeadsInput {
 
 @Injectable()
 export class LeadsService {
+  private readonly logger = new Logger(LeadsService.name);
+
   constructor(
     private readonly vehicle_repository: TypeOrmVehicleRepository,
     private readonly lead_repository: TypeOrmLeadRepository,
@@ -92,6 +119,7 @@ export class LeadsService {
     private readonly lead_scoring_service: LeadScoringService,
     private readonly lead_assistant_lead_hook_service: LeadAssistantLeadHookService,
     private readonly dealership_financing_service: DealershipFinancingService,
+    private readonly user_blocks_service: UserBlocksService,
   ) {}
 
   async findForSeller(
@@ -341,6 +369,145 @@ export class LeadsService {
     return { lead: lead_primitive, chat_id: null };
   }
 
+  /** Lead capturado justo antes de que el comprador llame al vendedor. */
+  async createCall(
+    input: CreateCallLeadInput,
+  ): Promise<{ lead: PrimitiveLead; chat_id: null }> {
+    const vehicle = await this.vehicle_repository.findOne(input.vehicle_id);
+    if (!vehicle) {
+      throw new VehicleNotFoundException(input.vehicle_id);
+    }
+
+    if (vehicle.status !== STATUS_VEHICLE.ACTIVE || !vehicle.profile_id) {
+      throw new ValidationException(
+        "El vehículo no está disponible para consultas",
+      );
+    }
+
+    const seller_profile_id = vehicle.profile_id;
+    const buyer_profile_id = input.buyer_profile_id ?? null;
+
+    if (buyer_profile_id === seller_profile_id) {
+      throw new ValidationException("No puedes contactar tu propio anuncio");
+    }
+
+    if (!vehicle.show_phone) {
+      throw new ValidationException(
+        "El teléfono no está disponible para este anuncio",
+      );
+    }
+
+    const buyer = await this.resolveCallBuyer(input, buyer_profile_id);
+    const phone_number = input.phone?.trim() ?? "";
+    const phone_prefix = input.phone_code?.trim() ?? "";
+    // Un prefijo sin número equivale a no dar teléfono.
+    const has_phone = Boolean(phone_number && phone_prefix);
+
+    const lead = Lead.create({
+      vehicle_id: vehicle.id,
+      type: LEAD_TYPE.CALL,
+      name: buyer.name,
+      email: buyer.email,
+      phone: has_phone ? phone_number : null,
+      phone_code: has_phone ? phone_prefix : null,
+      message: null,
+      profile_id: buyer_profile_id,
+      seller_profile_id,
+      dealership_id: await this.resolveDealershipId(seller_profile_id),
+    });
+    const lead_primitive = lead.toPrimitives();
+    // Bloqueados y repetidos reciben esta misma respuesta, construida solo con
+    // los datos del solicitante: no revela ni el bloqueo ni el lead existente.
+    const response = { lead: lead_primitive, chat_id: null };
+
+    if (
+      buyer_profile_id &&
+      (await this.user_blocks_service.areBlockedEitherDirection(
+        buyer_profile_id,
+        seller_profile_id,
+      ))
+    ) {
+      return response;
+    }
+
+    const is_duplicate = await this.lead_repository.existsRecentCallLead({
+      vehicle_id: vehicle.id,
+      email: buyer.email,
+      phone: lead_primitive.phone,
+      phone_code: lead_primitive.phone_code,
+      since: new Date(Date.now() - CALL_LEAD_DEDUPLICATION_WINDOW_MS),
+    });
+    if (is_duplicate) {
+      return response;
+    }
+
+    await this.lead_repository.save(lead);
+
+    // El lead ya está guardado: un fallo posterior no debe llegar al comprador.
+    try {
+      await this.notify_lead_created({
+        publisher_profile_id: seller_profile_id,
+        lead: lead_primitive,
+        vehicle_title: formatVehicleDisplayName({
+          make_name: vehicle.version.make.name,
+          model_name: vehicle.version.model.name,
+          version_name: vehicle.version.name,
+        }),
+        vehicle,
+      });
+    } catch (error) {
+      this.logCallLeadError("avisar al vendedor", lead_primitive.id, error);
+    }
+
+    try {
+      await this.lead_scoring_service.recalculateForLeadId(lead_primitive.id);
+    } catch (error) {
+      this.logCallLeadError("puntuar", lead_primitive.id, error);
+    }
+
+    return response;
+  }
+
+  /** Con sesión manda el perfil; el formulario solo cubre lo que le falte. */
+  private async resolveCallBuyer(
+    input: CreateCallLeadInput,
+    buyer_profile_id: string | null,
+  ): Promise<BuyerIdentity> {
+    const form_name = input.name?.trim() ?? "";
+    const form_email = input.email.trim();
+
+    if (!buyer_profile_id) {
+      return { name: form_name || ANONYMOUS_BUYER_NAME, email: form_email };
+    }
+
+    const profile = await this.profile_repository.findOne(buyer_profile_id);
+    if (!profile) {
+      throw new ValidationException("Perfil de usuario no encontrado");
+    }
+
+    const profile_name = [profile.name, profile.last_name]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+
+    return {
+      name: profile_name || form_name || ANONYMOUS_BUYER_NAME,
+      email: profile.user.email || form_email,
+    };
+  }
+
+  /** Solo el tipo de error: su mensaje podría incluir datos del comprador. */
+  private logCallLeadError(
+    action: string,
+    lead_id: string,
+    error: unknown,
+  ): void {
+    const error_name = error instanceof Error ? error.name : "desconocido";
+    this.logger.error(
+      `No se pudo ${action} el lead de llamada ${lead_id} (${error_name})`,
+    );
+  }
+
   private async resolveDealershipId(
     profile_id: string,
   ): Promise<string | null> {
@@ -366,6 +533,15 @@ export class LeadsService {
     } else if (payload.lead.type === LEAD_TYPE.FINANCING) {
       title = `Solicitud de financiación: ${payload.vehicle_title}`;
       body = `${payload.lead.name} solicitó financiación para ${payload.vehicle_title}`;
+    }
+
+    if (payload.lead.type === LEAD_TYPE.CALL) {
+      title = "Un posible comprador te ha llamado";
+      // Sin nombre, repetir "Un posible comprador" duplicaría el título.
+      body =
+        payload.lead.name === ANONYMOUS_BUYER_NAME
+          ? `Te ha llamado por tu anuncio ${payload.vehicle_title}.`
+          : `${payload.lead.name} te ha llamado por tu anuncio ${payload.vehicle_title}.`;
     }
 
     const vehicle = payload.vehicle;

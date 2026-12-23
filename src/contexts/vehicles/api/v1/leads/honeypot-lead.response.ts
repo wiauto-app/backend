@@ -6,7 +6,12 @@ import {
 import { uuidv4 } from "@/src/contexts/shared/uuid-generator/uuid-generator";
 
 import { LEAD_TIER } from "../../../types/lead-scoring";
-import { LEAD_TYPE, type LeadType, type PrimitiveLead } from "../../../types/lead";
+import {
+  ANONYMOUS_BUYER_NAME,
+  LEAD_TYPE,
+  type LeadType,
+  type PrimitiveLead,
+} from "../../../types/lead";
 
 interface HoneypotLeadResponse {
   lead: PrimitiveLead;
@@ -66,3 +71,12 @@ export const fakeFinancingLeadResponse = (
   body: HoneypotRequestBody,
   params: HoneypotRouteParams,
 ): HoneypotLeadResponse => fakeLeadResponse(LEAD_TYPE.FINANCING, body, params);
+
+export const fakeCallLeadResponse = (
+  body: HoneypotRequestBody,
+  params: HoneypotRouteParams,
+): HoneypotLeadResponse => {
+  const response = fakeLeadResponse(LEAD_TYPE.CALL, body, params);
+  const name = response.lead.name.trim() || ANONYMOUS_BUYER_NAME;
+  return { ...response, lead: { ...response.lead, name } };
+};

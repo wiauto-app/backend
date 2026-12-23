@@ -83,7 +83,12 @@ export class LeadAssistantReplyJobService {
     }
 
     const lead = await this.lead_repository.findEntityById(data.lead_id);
-    if (!lead || lead.type === LEAD_TYPE.CALL_ME || lead.ai_replied_at) {
+    if (
+      !lead ||
+      lead.type === LEAD_TYPE.CALL_ME ||
+      lead.type === LEAD_TYPE.CALL ||
+      lead.ai_replied_at
+    ) {
       return;
     }
 
@@ -247,7 +252,12 @@ export class LeadAssistantReplyJobService {
 
   private async processEmail(data: LeadAssistantReplyJobData): Promise<void> {
     const lead = await this.lead_repository.findEntityById(data.lead_id);
-    if (!lead || lead.type === LEAD_TYPE.CALL_ME || lead.ai_replied_at) {
+    if (
+      !lead ||
+      lead.type === LEAD_TYPE.CALL_ME ||
+      lead.type === LEAD_TYPE.CALL ||
+      lead.ai_replied_at
+    ) {
       return;
     }
     if (!lead.email?.trim()) {

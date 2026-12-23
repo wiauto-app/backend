@@ -68,7 +68,11 @@ export class LeadAssistantChatHookService {
     }
 
     const lead = await this.lead_repository.findLatestByChatId(chat.id);
-    if (!lead || lead.type === LEAD_TYPE.CALL_ME) {
+    if (
+      !lead ||
+      lead.type === LEAD_TYPE.CALL_ME ||
+      lead.type === LEAD_TYPE.CALL
+    ) {
       return;
     }
 

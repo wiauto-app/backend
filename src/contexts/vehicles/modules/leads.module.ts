@@ -11,8 +11,10 @@ import { DealershipInvitationModule } from "@/src/contexts/dealership/modules/de
 import { FinancingModule } from "@/src/contexts/financing/financing.module";
 import { ProfileModule } from "@/src/contexts/profiles/profile.module";
 import { LeadAssistantModule } from "@/src/contexts/lead-assistant/lead-assistant.module";
+import { UserBlocksModule } from "@/src/contexts/user-blocks/user-blocks.module";
 import { ProactiveAlertsModule } from "@/src/contexts/proactive-alerts/proactive-alerts.module";
 
+import { CreateCallLeadController } from "../api/v1/leads/create-call-lead.controller";
 import { CreateCallMeLeadController } from "../api/v1/leads/create-call-me-lead.controller";
 import { CreateFinancingLeadController } from "../api/v1/leads/create-financing-lead.controller";
 import { CreateLeadController } from "../api/v1/leads/create-lead.controller";
@@ -41,10 +43,12 @@ import { backgroundJobProviders } from "@/src/common/app-role";
     forwardRef(() => BillingModule),
     forwardRef(() => LeadAssistantModule),
     forwardRef(() => ProactiveAlertsModule),
+    forwardRef(() => UserBlocksModule),
   ],
   controllers: [
     CreateLeadController,
     CreateCallMeLeadController,
+    CreateCallLeadController,
     CreateFinancingLeadController,
     FindSellerLeadsController,
   ],

@@ -3,7 +3,9 @@ import { MailerService } from "@nestjs-modules/mailer";
 
 import { envs } from "@/src/common/envs";
 import { getFrontendUrl } from "@/src/common/frontend-routes";
+import { LEAD_TYPE } from "@/src/contexts/vehicles/types/lead";
 import {
+  CALL_LEAD_MAIL_TITLE,
   MailTemplateRenderer,
   type PlanGrantExpiringOffer,
 } from "./mail-template.renderer";
@@ -286,6 +288,7 @@ export class MailService {
 
     const is_call_me = payload.lead.type === "call_me";
     const is_financing = payload.lead.type === "financing";
+    const is_call = payload.lead.type === LEAD_TYPE.CALL;
 
     try {
       await this.mailerService.sendMail({
@@ -296,6 +299,10 @@ export class MailService {
           ? `Solicitud de financiación sobre ${payload.vehicle_title}`
           : `Nueva consulta sobre ${payload.vehicle_title}`,
         html,
+        ...(is_call ? { subject: CALL_LEAD_MAIL_TITLE } : {}),
+        ...(is_call && payload.lead.email
+          ? { replyTo: payload.lead.email }
+          : {}),
       });
     } catch (error) {
       this.logger.error(

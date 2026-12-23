@@ -12,6 +12,11 @@ import {
 } from "@/src/common/frontend-routes";
 
 import {
+  ANONYMOUS_BUYER_NAME,
+  LEAD_TYPE,
+} from "@/src/contexts/vehicles/types/lead";
+
+import {
   formatCurrencyEur,
   formatLocationLabel,
   formatMileage,
@@ -23,6 +28,23 @@ import {
   type MailStatusThemeKey,
   type MailVehicleCardPayload,
 } from "./mail-vehicle-card";
+
+/** Asunto y encabezado del correo de un lead `call`. */
+export const CALL_LEAD_MAIL_TITLE = "Un posible comprador te ha llamado";
+
+export interface CallLeadRenderPayload {
+  vehicle_title: string;
+  vehicle?: MailVehicleCardPayload | null;
+  contacts_url?: string;
+  lead: CallLeadContact;
+}
+
+export interface CallLeadContact {
+  name: string;
+  email: string | null;
+  phone: string | null;
+  phone_code: string | null;
+}
 
 export interface RenderBaseOptions {
   preheader: string;
@@ -439,6 +461,10 @@ export class MailTemplateRenderer {
       callback_scheduled_at: string | null;
     };
   }): string {
+    if (payload.lead.type === LEAD_TYPE.CALL) {
+      return this.renderCallLead(payload);
+    }
+
     const is_call_me = payload.lead.type === "call_me";
     const is_financing = payload.lead.type === "financing";
     const escaped_title = this.escapeHtml(payload.vehicle_title);
@@ -522,6 +548,80 @@ export class MailTemplateRenderer {
       footer_note: is_call_me
         ? "Contacta al interesado en la fecha indicada para no perder la oportunidad."
         : "Responde al interesado lo antes posible para no perder la oportunidad.",
+      share_url: payload.vehicle?.detail_url,
+    });
+  }
+
+  private renderCallLead(payload: CallLeadRenderPayload): string {
+    const { lead } = payload;
+    const is_anonymous = lead.name === ANONYMOUS_BUYER_NAME;
+    const phone =
+      lead.phone_code && lead.phone ? `${lead.phone_code} ${lead.phone}` : null;
+    const tel_number = lead.phone && /\d/.test(lead.phone)
+      ? phone?.replaceAll(/[^\d+]/g, "")
+      : null;
+    const tel_href = tel_number ? `tel:${tel_number}` : null;
+    const mailto_href = lead.email
+      ? `mailto:${encodeURIComponent(lead.email).replaceAll("%40", "@")}`
+      : null;
+
+    const rows = [
+      {
+        label: "Nombre",
+        value: is_anonymous ? "No indicado" : this.escapeHtml(lead.name),
+      },
+      ...(lead.email && mailto_href
+        ? [{ label: "Correo", value: this.buildTextLink(mailto_href, lead.email) }]
+        : []),
+      ...(phone
+        ? [
+            {
+              label: "Teléfono",
+              value: tel_href
+                ? this.buildTextLink(tel_href, phone)
+                : this.escapeHtml(phone),
+            },
+          ]
+        : []),
+    ];
+
+    const escaped_title = `<strong style="color:#111827;">${this.escapeHtml(payload.vehicle_title)}</strong>`;
+    const intro_text = is_anonymous
+      ? `Te ha llamado por tu anuncio ${escaped_title}.`
+      : `${this.escapeHtml(lead.name)} te ha llamado por tu anuncio ${escaped_title}.`;
+
+    const body = `<p style="margin:0 0 20px;font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#374151;">
+        ${intro_text}
+      </p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 20px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+        <tr>
+          <td style="background-color:#EFF6FF;padding:12px 16px;border-bottom:1px solid #e5e7eb;">
+            <p style="margin:0;font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;font-size:13px;font-weight:600;color:#0153E8;">
+              Datos del comprador
+            </p>
+          </td>
+        </tr>
+        ${rows
+          .map((row, index) =>
+            this.buildInfoRow(row.label, row.value, index === rows.length - 1),
+          )
+          .join("")}
+      </table>
+      ${payload.vehicle ? this.buildVehicleCardHtml(payload.vehicle) : ""}`;
+
+    const cta_href = tel_href ?? mailto_href ?? undefined;
+
+    return this.renderBase({
+      preheader: is_anonymous
+        ? `Te ha llamado por tu anuncio ${payload.vehicle_title}.`
+        : `${lead.name} te ha llamado por tu anuncio ${payload.vehicle_title}.`,
+      title: CALL_LEAD_MAIL_TITLE,
+      body,
+      cta_label: tel_href ? "Llamar al comprador" : "Escribir al comprador",
+      cta_href: cta_href ? this.escapeHtml(cta_href) : undefined,
+      footer_note: payload.contacts_url
+        ? this.buildTextLink(payload.contacts_url, "Ver todos mis contactos")
+        : undefined,
       share_url: payload.vehicle?.detail_url,
     });
   }
@@ -1731,6 +1831,10 @@ export class MailTemplateRenderer {
         </td>
       </tr>
     </table>`;
+  }
+
+  private buildTextLink(href: string, label: string): string {
+    return `<a href="${this.escapeHtml(href)}" style="color:#0153E8;text-decoration:none;font-weight:600;">${this.escapeHtml(label)}</a>`;
   }
 
   private buildInfoRow(

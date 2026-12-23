@@ -86,7 +86,8 @@ export class LeadScoringService {
     if (
       previous_tier !== LEAD_TIER.HOT &&
       result.tier === LEAD_TIER.HOT &&
-      lead.type !== LEAD_TYPE.CALL_ME
+      lead.type !== LEAD_TYPE.CALL_ME &&
+      lead.type !== LEAD_TYPE.CALL
     ) {
       await this.proactive_alert_event_service.scheduleHotLeadUnansweredCheck(
         lead.id,

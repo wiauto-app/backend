@@ -22,7 +22,11 @@ export class LeadAssistantLeadHookService {
   ) {}
 
   async handleGuestLead(lead: PrimitiveLead): Promise<void> {
-    if (lead.type === LEAD_TYPE.CALL_ME || lead.ai_replied_at) {
+    if (
+      lead.type === LEAD_TYPE.CALL_ME ||
+      lead.type === LEAD_TYPE.CALL ||
+      lead.ai_replied_at
+    ) {
       return;
     }
     if (!lead.email?.trim()) {

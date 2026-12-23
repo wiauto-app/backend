@@ -17,6 +17,7 @@ const BASE_SCORE = 10;
 
 const SIGNAL_POINTS: Record<LeadScoreSignal, number> = {
   [LEAD_SCORE_SIGNAL.CALL_REQUESTED]: 25,
+  [LEAD_SCORE_SIGNAL.CALLED]: 25,
   [LEAD_SCORE_SIGNAL.APPOINTMENT]: 20,
   [LEAD_SCORE_SIGNAL.FINANCING]: 15,
   [LEAD_SCORE_SIGNAL.PURCHASE_INTENT]: 15,
@@ -108,6 +109,9 @@ export const computeLeadScore = (input: LeadScoreInput): LeadScoreResult => {
 
   if (input.type === LEAD_TYPE.CALL_ME) {
     signals.add(LEAD_SCORE_SIGNAL.CALL_REQUESTED);
+  }
+  if (input.type === LEAD_TYPE.CALL) {
+    signals.add(LEAD_SCORE_SIGNAL.CALLED);
   }
   if (input.type === LEAD_TYPE.FINANCING) {
     signals.add(LEAD_SCORE_SIGNAL.FINANCING);

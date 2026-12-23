@@ -7,7 +7,12 @@ export const LEAD_TYPE = {
   CONTACT: "contact",
   CALL_ME: "call_me",
   FINANCING: "financing",
+  /** El comprador dejó sus datos justo antes de llamar al vendedor. */
+  CALL: "call",
 } as const;
+
+/** Nombre con el que se guarda un lead `call` cuando el comprador no lo indica. */
+export const ANONYMOUS_BUYER_NAME = "Un posible comprador";
 
 export type LeadType = (typeof LEAD_TYPE)[keyof typeof LEAD_TYPE];
 

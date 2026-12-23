@@ -5,7 +5,7 @@ import { Repository } from "typeorm";
 import { PaginatedResult } from "@/src/contexts/shared/types/paginated-result.vo";
 import { CHAT_MESSAGE_TYPE } from "@/src/contexts/chat/types/chatMessage";
 import { formatVehicleDisplayName } from "../utils/format-vehicle-display-name";
-import { Lead } from "../types/lead";
+import { LEAD_TYPE, Lead } from "../types/lead";
 import type { LeadFinancingSnapshot } from "@/src/contexts/financing/types/vehicle-financing-offer";
 import type { LeadType } from "../types/lead";
 import { LEAD_TIER, type LeadScoreSignal, type LeadSortBy, type LeadTier } from "../types/lead-scoring";
@@ -21,6 +21,14 @@ export interface FindSellerLeadsOptions {
   tier?: LeadTier;
   page: number;
   limit: number;
+}
+
+export interface RecentCallLeadCriteria {
+  vehicle_id: string;
+  email: string;
+  phone: string | null;
+  phone_code: string | null;
+  since: Date;
 }
 
 export interface SellerLeadScoringView {
@@ -95,6 +103,27 @@ export class TypeOrmLeadRepository {
 
   async findEntityById(id: string): Promise<LeadEntity | null> {
     return this.lead_repository.findOne({ where: { id } });
+  }
+
+  /** ¿Ya hay un lead `call` reciente del mismo vehículo con los mismos datos de contacto? */
+  async existsRecentCallLead(criteria: RecentCallLeadCriteria): Promise<boolean> {
+    const count = await this.lead_repository
+      .createQueryBuilder("lead")
+      .where("lead.vehicle_id = :vehicle_id", {
+        vehicle_id: criteria.vehicle_id,
+      })
+      .andWhere("lead.type = :type", { type: LEAD_TYPE.CALL })
+      .andWhere("LOWER(lead.email) = LOWER(:email)", { email: criteria.email })
+      .andWhere("lead.phone IS NOT DISTINCT FROM :phone", {
+        phone: criteria.phone,
+      })
+      .andWhere("lead.phone_code IS NOT DISTINCT FROM :phone_code", {
+        phone_code: criteria.phone_code,
+      })
+      .andWhere("lead.created_at >= :since", { since: criteria.since })
+      .getCount();
+
+    return count > 0;
   }
 
   async findLatestByChatId(chat_id: string): Promise<LeadEntity | null> {

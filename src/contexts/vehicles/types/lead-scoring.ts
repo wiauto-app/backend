@@ -10,6 +10,7 @@ export const LEAD_TIERS: readonly LeadTier[] = Object.values(LEAD_TIER);
 
 export const LEAD_SCORE_SIGNAL = {
   CALL_REQUESTED: "call_requested",
+  CALLED: "called",
   APPOINTMENT: "appointment",
   FINANCING: "financing",
   PURCHASE_INTENT: "purchase_intent",
